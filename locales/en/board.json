@@ -1,0 +1,111 @@
+{
+  "sidebar": {
+    "title": "To do",
+    "filter": "Filter",
+    "start": "Start this demand",
+    "empty": "Nothing waiting",
+    "allGroups": "All",
+    "hide": "Hide from the queue",
+    "unhide": "Back to the queue",
+    "showHidden": "Hidden ({n})",
+    "backToQueue": "See the queue",
+    "hideGroup": "Hide this sprint",
+    "showGroup": "Show this sprint",
+    "hiddenGroups": {
+      "one": "{count} hidden sprint",
+      "other": "{count} hidden sprints"
+    }
+  },
+  "card": {
+    "open": "Open session",
+    "archive": "Remove from the flow (deletes the worktree)",
+    "done": "Went through every stage",
+    "queued": "Waiting for room in this stage",
+    "yourTurn": "Waiting on you",
+    "working": "Working",
+    "starting": "Starting",
+    "parked": "Session closed: click the terminal to run this stage again",
+    "noRole": "The agent {role} has no instructions: edit it in the column header",
+    "remove": "Remove from the flow (deletes the worktree)",
+    "subagent": "Waiting on the subagent {label}"
+  },
+  "contract": "This session handles this stage only: the next ones run in sessions of their own, which the board opens. When this stage is done, write the line {done} to the file {file} at the root of this worktree and stop: do not start the next stage's work, even if I say ok or go on. If you stop to ask me something or cannot finish, do not write {done}: write one line saying why instead. If this stage asks for my review before something is published, write {review} and the draft's file name instead of {done}, and wait. If an earlier stage must fix something first, write {back} and what to fix instead: the card goes back there and returns here when it is fixed.",
+  "noConfig": "Could not read {path}: {error}",
+  "noFlow": "No flow configured",
+  "done": "Done",
+  "title": "Esteira",
+  "handoff": "Card {id} ({titulo}). You are the agent {role}: read {home}/instrucoes.md and {home}/memoria.md before you start, and add to {home}/memoria.md what you learn that holds for the next cards.",
+  "role": {
+    "description": "How this agent works. Each card gets its own session, which reads these instructions and the memory.",
+    "name": "Agent",
+    "instructions": "Agent instructions",
+    "memory": "Agent memory (written by the sessions)",
+    "noMemory": "Nothing learned yet",
+    "save": "Save",
+    "cancel": "Cancel",
+    "none": "No agent",
+    "noName": "Give the agent a name",
+    "nameHint": "Pick one below or type a new agent"
+  },
+  "stage": {
+    "new": "New agent in the flow",
+    "title": "Agent {stage}",
+    "limit": "Cards at once (0 = no cap)",
+    "prompt": "What the stage asks of the card",
+    "promptHint": "Use {id} and {titulo} for the card",
+    "delete": "Remove from the flow",
+    "notEmpty": "Move the cards out of this column before removing it",
+    "badLimit": "The cap is a whole number, 0 for none",
+    "add": "Add agent",
+    "edit": "Edit agent"
+  },
+  "refresh": "Refresh",
+  "closeDone": {
+    "label": "Close the cards done in the source",
+    "noCommand": "Set \"encerrados\" in config.json to find the cards done at the source",
+    "dirty": "Not closed: the worktree has uncommitted changes",
+    "unpushed": "Not closed: the branch has commits no remote has"
+  },
+  "cardView": {
+    "noCommand": "Set \"detalhe\" in config.json to show a card",
+    "loading": "Fetching the card",
+    "web": "Open in {source}",
+    "back": "Back to the board (Esc)",
+    "comments": {
+      "one": "{count} comment",
+      "other": "{count} comments"
+    },
+    "attachments": "Attachments",
+    "open": "View card",
+    "browser": "the browser"
+  },
+  "review": {
+    "title": "Draft for review: {file}",
+    "waiting": "Draft waiting on your review",
+    "open": "Review draft",
+    "approve": "Approve and publish",
+    "askChanges": "Ask for changes",
+    "adjustHint": "What should change in the draft",
+    "send": "Send",
+    "approved": "Approved: publish {file} exactly as it is, then write {done} to {status}.",
+    "adjust": "Change {file} as asked below, then write {review} {file} to {status} again for me to review.\n\n{text}"
+  },
+  "returned": "The later stage sent this card back to fix: {text}",
+  "resume": "The card is back in this stage. Go on from where you left off, and when the stage is done write {done} to {file}.",
+  "held": "{count} · {held} held",
+  "goesBack": "Goes back to {role}",
+  "gate": {
+    "noReview": "Refused: the stage said done without the review approved on the board",
+    "release": "Waiting for you to release this stage",
+    "releaseButton": "Release"
+  },
+  "loading": "Loading the flow",
+  "reviewPR": {
+    "button": {
+      "one": "Review: {count} request",
+      "other": "Review: {count} requests"
+    },
+    "noStage": "No stage with the role {role} to handle the review",
+    "after": "When every thread is handled, write {done} to {file} at the root of this worktree and stop: the board takes the card to {role} for the push."
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "id": "esteira",
+  "name": "Esteira",
+  "description": "Board of the demands a command lists, one agent session per demand in its own worktree.",
+  "version": "0.1.0",
+  "minLichVersion": "0.95.0",
+  "executable": "esteira",
+  "surfaces": [
+    {
+      "id": "main",
+      "title": "Esteira",
+      "icon": "kanban"
+    }
+  ],
+  "permissions": [
+    "sessions:read",
+    "sessions:write",
+    "events:session",
+    "git:read"
+  ]
+}

@@ -1,0 +1,358 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"image"
+	pngenc "image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lichdotdev/lich/extension"
+	"github.com/lichdotdev/lich/extension/i18n"
+)
+
+func TestTemVagaContaSoOsQueRodamNaEtapaDoProjeto(t *testing.T) {
+	e := &esteira{Projeto: "p", Etapas: []etapa{{Limite: 1}, {}}}
+	cartoes := []*cartao{
+		{Projeto: "p", Etapa: 0, Pendente: true},
+		{Projeto: "outro", Etapa: 0},
+	}
+	if !temVaga(cartoes, e, 0) {
+		t.Fatal("etapa com só um pendente e um de outro projeto devia ter vaga")
+	}
+	cartoes = append(cartoes, &cartao{Projeto: "p", Etapa: 0})
+	if temVaga(cartoes, e, 0) {
+		t.Fatal("etapa de limite 1 com um rodando não devia ter vaga")
+	}
+	if !temVaga(cartoes, e, 1) {
+		t.Fatal("etapa sem limite sempre tem vaga")
+	}
+}
+
+func TestLerStatusDevolveAPrimeiraLinha(t *testing.T) {
+	dir := t.TempDir()
+	if got := lerStatus(dir); got != "" {
+		t.Fatalf("sem arquivo: %q", got)
+	}
+	os.WriteFile(filepath.Join(dir, statusFile), []byte("  concluido \nresto\n"), 0o644)
+	if got := lerStatus(dir); got != concluido {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSlugSegueOsNomesDasPastasDosBots(t *testing.T) {
+	for nome, quer := range map[string]string{"QA": "qa", "Planejador": "planejador", "Criação de relatórios ABC-12": "cria-o-de-relat-rios-abc-12"} {
+		if got := slug(nome); got != quer {
+			t.Errorf("slug(%q) = %q, queria %q", nome, got, quer)
+		}
+	}
+}
+
+func TestSalvarEtapaCriaOPapelEApontaAEtapaParaEle(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p", Etapas: []etapa{{Papel: "Antigo"}}}}}}
+	a.edicao = &edicao{etapa: 0, limite: "0", papel: " Novo Papel ", instrucoes: "planeje"}
+	if err := a.salvarEtapa(); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.cfg.Esteiras[0].Etapas[0].Papel; got != "Novo Papel" {
+		t.Fatalf("papel da etapa = %q", got)
+	}
+	if instr, _ := a.lerPapel("Novo Papel"); instr != "planeje" {
+		t.Fatalf("instruções = %q", instr)
+	}
+	casa, err := a.prepararPapel("Novo Papel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(casa, arquivoMemoria)); err != nil {
+		t.Fatal("prepararPapel devia criar a memória:", err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(a.dataDir, "config.json"))
+	if !strings.Contains(string(raw), `"papel": "Novo Papel"`) {
+		t.Fatalf("config.json não gravou o papel: %s", raw)
+	}
+}
+
+func TestEtapasLevamOsCardsJunto(t *testing.T) {
+	e := &esteira{Projeto: "p", Etapas: []etapa{{Papel: "A"}, {Papel: "B"}}}
+	emA, emB, feito := &cartao{Projeto: "p", Etapa: 0}, &cartao{Projeto: "p", Etapa: 1}, &cartao{Projeto: "p", Etapa: 2}
+	cartoes := []*cartao{emA, emB, feito}
+
+	trocarEtapas(e, cartoes, 0, 1)
+	if e.Etapas[0].Papel != "B" || emA.Etapa != 1 || emB.Etapa != 0 {
+		t.Fatalf("troca: etapas %v, cards %d %d", e.Etapas, emA.Etapa, emB.Etapa)
+	}
+	incluirEtapa(e, cartoes, etapa{Papel: "C"})
+	if feito.Etapa != 3 {
+		t.Fatalf("card concluído devia continuar concluído, está na etapa %d", feito.Etapa)
+	}
+	if excluirEtapa(e, cartoes, 0) == nil {
+		t.Fatal("etapa com card não devia ser excluída")
+	}
+	if err := excluirEtapa(e, cartoes, 2); err != nil || feito.Etapa != 2 || len(e.Etapas) != 2 {
+		t.Fatalf("exclusão: err %v, concluído na etapa %d, %d etapas", err, feito.Etapa, len(e.Etapas))
+	}
+}
+
+func TestCardSaiQuandoAWorktreeEApagada(t *testing.T) {
+	existe := t.TempDir()
+	cartoes := []*cartao{
+		{ID: "viva", Path: existe},
+		{ID: "apagada", Path: filepath.Join(existe, "nao-existe")},
+		{ID: "pendente"},
+	}
+	restam := semWorktreeApagada(cartoes)
+	if len(restam) != 2 || restam[0].ID != "viva" || restam[1].ID != "pendente" {
+		t.Fatalf("restaram %v", restam)
+	}
+}
+
+func TestApagarWorktreeRecusaTrabalhoQueSoExisteAli(t *testing.T) {
+	cat, err := i18n.OpenDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{cat: cat, lang: i18n.FromEnv()}
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "local")
+	c := &cartao{Projeto: "p", ID: "ABC-1", Path: repo}
+
+	if got := a.apagarWorktree(context.Background(), c, nil); got != a.t("closeDone.unpushed") {
+		t.Fatalf("commit sem remoto: %q", got)
+	}
+	os.WriteFile(filepath.Join(repo, "x"), []byte("x"), 0o644)
+	if got := a.apagarWorktree(context.Background(), c, nil); got != a.t("closeDone.dirty") {
+		t.Fatalf("alteração sem commit: %q", got)
+	}
+	if _, err := os.Stat(repo); err != nil {
+		t.Fatal("a worktree não devia ter sido apagada:", err)
+	}
+}
+
+func TestLateralMostraASprintMaisNovaAteEscolherOutra(t *testing.T) {
+	grupos := gruposDe([]item{{Grupo: "2026 - 12/1"}, {Grupo: "2027 - 01/1"}, {}, {Grupo: "2026 - 12/1"}})
+	if len(grupos) != 2 || grupos[0] != "2027 - 01/1" {
+		t.Fatalf("grupos %v", grupos)
+	}
+	if got := grupoAtivo("", nil, grupos); got != "2027 - 01/1" {
+		t.Fatalf("sem escolha: %q", got)
+	}
+	if got := grupoAtivo("2026 - 12/1", nil, grupos); got != "2026 - 12/1" {
+		t.Fatalf("escolhida: %q", got)
+	}
+	if got := grupoAtivo("2025 - 01/1", nil, grupos); got != "2027 - 01/1" {
+		t.Fatalf("escolhida que sumiu: %q", got)
+	}
+	if got := grupoAtivo(todosGrupos, nil, grupos); got != todosGrupos {
+		t.Fatalf("todas: %q", got)
+	}
+}
+
+func TestLateralMantemASprintDoMenuMesmoSemDemandas(t *testing.T) {
+	menu := []grupo{{Nome: "2026 - 12/2", Periodo: "16 — 31 dez"}, {Nome: "2026 - 12/1"}}
+	if got := grupoAtivo("2026 - 12/2", menu, []string{"2026 - 12/1"}); got != "2026 - 12/2" {
+		t.Fatalf("escolhida do menu: %q", got)
+	}
+	if got := grupoAtivo("", menu, []string{"2026 - 12/1"}); got != "2026 - 12/1" {
+		t.Fatalf("sem escolha: %q", got)
+	}
+	if got := opcoesDeGrupo(nil, []string{"a"}); len(got) != 1 || got[0].Nome != "a" {
+		t.Fatalf("sem comando de grupos: %v", got)
+	}
+}
+
+func TestOcultarDemandaPersisteEVolta(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p"}}}}
+	a.carregarOcultos()
+	a.ocultar("ABC-1", true)
+	a.ocultar("ABC-2", true)
+	a.ocultar("ABC-2", false)
+
+	b := &app{dataDir: a.dataDir}
+	b.carregarOcultos()
+	if !b.ocultos["p|ABC-1"] || b.ocultos["p|ABC-2"] || len(b.ocultos) != 1 {
+		t.Fatalf("ocultos %v", b.ocultos)
+	}
+}
+
+func TestConteudoPoeAImagemOndeOTextoAReferencia(t *testing.T) {
+	v := &visao{figuras: map[string]figura{"tela 1.png": {dados: []byte("png"), largura: 10, alto: 5}}}
+	usadas := map[string]bool{}
+	nos := v.conteudo("antes\n\n![](tela%201.png){width=70%}\n\ndepois ![](sumiu.png)", usadas)
+	if len(nos) != 3 || nos[0].Type != "markdown" || nos[1].Type != "image" || nos[2].Type != "markdown" {
+		t.Fatalf("nós: %+v", nos)
+	}
+	if !usadas["tela 1.png"] {
+		t.Fatal("a imagem usada devia ficar marcada")
+	}
+}
+
+func TestSubagenteOcupadoNaWorktreeDoCard(t *testing.T) {
+	c := &cartao{Projeto: "p", Path: "/wt/ABC-1", ExecutorID: "etapa"}
+	sessoes := []extension.Session{
+		{ID: "etapa", Project: "p", Path: "/wt/ABC-1", State: "done"},
+		{ID: "outra-wt", Project: "p", Path: "/wt/ABC-2", State: "busy"},
+		{ID: "parado", Project: "p", Path: "/wt/ABC-1", State: "done"},
+	}
+	if s := subagenteOcupado(sessoes, c); s != nil {
+		t.Fatalf("nenhum subagente ocupado, achou %s", s.ID)
+	}
+	sessoes = append(sessoes, extension.Session{ID: "revisor", Project: "p", Path: "/wt/ABC-1", State: "busy"})
+	if s := subagenteOcupado(sessoes, c); s == nil || s.ID != "revisor" {
+		t.Fatalf("devia achar o revisor, achou %v", s)
+	}
+}
+
+func TestColunaMostraARodarEDepoisAFilaNaOrdemArrastada(t *testing.T) {
+	t0 := time.Now()
+	rodando := &cartao{Projeto: "p", ID: "R", Etapa: 0, Entrada: t0.Add(3 * time.Second)}
+	a := &cartao{Projeto: "p", ID: "A", Etapa: 0, Pendente: true, Entrada: t0}
+	b := &cartao{Projeto: "p", ID: "B", Etapa: 0, Pendente: true, Entrada: t0.Add(time.Second)}
+	cartoes := []*cartao{b, a, rodando}
+	ids := func() string {
+		s := ""
+		for _, c := range daColuna(cartoes, "p", 0) {
+			s += c.ID
+		}
+		return s
+	}
+	if got := ids(); got != "RAB" {
+		t.Fatalf("antes: %s", got)
+	}
+	reordenar(cartoes, []string{"p|R", "p|B", "p|A"})
+	if got := ids(); got != "RBA" {
+		t.Fatalf("depois de arrastar B para cima: %s", got)
+	}
+}
+
+func TestArquivoRevisaoLeOStatus(t *testing.T) {
+	for linha, quer := range map[string]string{
+		"revisar":                   rascunhoPadrao,
+		"revisar  docs/rascunho.md": "docs/rascunho.md",
+		"revisado":                  "",
+		"concluido":                 "",
+	} {
+		arq, ok := arquivoRevisao(linha)
+		if arq != quer || ok != (quer != "") {
+			t.Errorf("%q: %q %v", linha, arq, ok)
+		}
+	}
+}
+
+func TestAbrirRevisaoAchaAsImagensDoRascunho(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	wt := t.TempDir()
+	os.MkdirAll(filepath.Join(wt, pastaImagens), 0o755)
+	var png bytes.Buffer
+	if err := pngenc.Encode(&png, image.NewRGBA(image.Rect(0, 0, 2, 1))); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(wt, pastaImagens, "ABC-1-01.png"), png.Bytes(), 0o644)
+	os.WriteFile(filepath.Join(wt, rascunhoPadrao), []byte("## Evidência\n\n![](ABC-1-01.png)\n\nfim"), 0o644)
+	a := &app{cat: cat, lang: i18n.FromEnv()}
+	a.abrirRevisao(&cartao{ID: "ABC-1", Path: wt, Revisao: rascunhoPadrao})
+	v := a.aberto
+	if v.erro != "" || v.figuras["ABC-1-01.png"].largura != 2 {
+		t.Fatalf("erro %q, figuras %v", v.erro, v.figuras)
+	}
+	nos := v.conteudo(v.card.Descricao, map[string]bool{})
+	if len(nos) != 3 || nos[1].Type != "image" {
+		t.Fatalf("nós %v", nos)
+	}
+}
+
+func TestCardDevolvidoSeguraAVagaDaEtapaQueODevolveu(t *testing.T) {
+	e := &esteira{Projeto: "p", Etapas: []etapa{{Papel: "Dev"}, {Papel: "QA", Limite: 1}}}
+	devolvido := &cartao{Projeto: "p", ID: "A", Etapa: 0, Volta: 2}
+	esperando := &cartao{Projeto: "p", ID: "B", Etapa: 1, Pendente: true}
+	cartoes := []*cartao{devolvido, esperando}
+	if temVaga(cartoes, e, 1) {
+		t.Fatal("o QA devia estar reservado para o card devolvido")
+	}
+	if got := proxima(devolvido); got != 1 {
+		t.Fatalf("o devolvido devia voltar para o QA, vai para %d", got)
+	}
+	devolvido.Volta = 0
+	if !temVaga(cartoes, e, 1) {
+		t.Fatal("sem devolução, o QA tem vaga")
+	}
+}
+
+func TestTravasDeRevisaoEDeLiberacao(t *testing.T) {
+	e := &esteira{Projeto: "p", Etapas: []etapa{{Papel: "QA", Revisao: true}, {Papel: "Entregador", Liberar: true}}}
+	qa := &cartao{Projeto: "p", Etapa: 0}
+	if podeConcluir(e, qa) {
+		t.Fatal("QA sem revisão aprovada não pode concluir")
+	}
+	qa.Aprovado = true
+	if !podeConcluir(e, qa) {
+		t.Fatal("QA com revisão aprovada conclui")
+	}
+	entrega := &cartao{Projeto: "p", Etapa: 1}
+	if liberado(e, entrega) {
+		t.Fatal("Entregador não começa sem o dev liberar")
+	}
+	entrega.Liberado = true
+	if !liberado(e, entrega) {
+		t.Fatal("Entregador liberado começa")
+	}
+}
+
+func TestEditarEtapaMantemAsTravas(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p", Etapas: []etapa{{Papel: "QA", Revisao: true, Liberar: true}}}}}}
+	a.edicao = &edicao{etapa: 0, limite: "1", papel: "QA", instrucoes: "teste"}
+	if err := a.salvarEtapa(); err != nil {
+		t.Fatal(err)
+	}
+	if et := a.cfg.Esteiras[0].Etapas[0]; !et.Revisao || !et.Liberar {
+		t.Fatalf("o lápis apagou as travas: %+v", et)
+	}
+}
+
+func TestPedidoRevisaoIgualAoDoLich(t *testing.T) {
+	threads := []threadPR{{
+		ID: "PRRT_x", Path: "db/V12.sql", Linha: 5, URL: "https://github.com/o/r/pull/561#discussion_r1",
+		Comentarios: []comentarioPR{{Autor: "revisor", Texto: "**[HIGH] V12 colide**\n\nA main já tem V12."}},
+	}}
+	quer := `<lich-notification version="1" kind="request" topic="review-thread" pr="561" branch="feat/ABC-7">
+  <summary>Tratar 1 thread de revisão</summary>
+  <item path="db/V12.sql" lines="5" id="PRRT_x">**[HIGH] V12 colide**
+
+  A main já tem V12.</item>
+  <prompt>Thread de revisão no pull request #561 (feat/ABC-7), db/V12.sql:5:
+  Id da thread: PRRT_x
+  https://github.com/o/r/pull/561#discussion_r1
+
+  - @revisor: **[HIGH] V12 colide**
+
+    A main já tem V12.
+
+  Passe por cada thread. A que pede uma mudança: faça, faça commit e chame mark_thread_fixed com o id dessa thread e o commit, e o lich resolve a thread e responde no GitHub quando esse commit chegar por push. A que faz uma pergunta ou levanta um ponto para discutir com o time: não mude nada por ela e traga para mim com a sua opinião. Nunca responda nem resolva uma thread no GitHub você mesmo.</prompt>
+  </lich-notification>`
+	if got := pedidoRevisao(561, "feat/ABC-7", threads); got != quer {
+		t.Fatalf("pedido diferente do lich:\n%s", got)
+	}
+}
+
+func TestPedidoRevisaoIncluiRevisaoSemThread(t *testing.T) {
+	got := pedidoRevisao(568, "feat/ABC-8", []threadPR{{Geral: true, ID: "PRR_1", URL: "u",
+		Comentarios: []comentarioPR{{Autor: "rev", Texto: "Falta a opção T"}}}})
+	for _, quer := range []string{`<item review="PRR_1">Falta a opção T</item>`, "sem mark_thread_fixed", "@rev: Falta a opção T"} {
+		if !strings.Contains(got, quer) {
+			t.Fatalf("falta %q em:\n%s", quer, got)
+		}
+	}
+}

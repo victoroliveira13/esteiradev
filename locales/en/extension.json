@@ -1,0 +1,11 @@
+{
+  "manifest": {
+    "name": "Esteira",
+    "description": "Board of the demands a command lists, one agent session per demand in its own worktree.",
+    "surfaces": {
+      "main": {
+        "title": "Esteira"
+      }
+    }
+  }
+}

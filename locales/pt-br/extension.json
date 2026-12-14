@@ -1,0 +1,11 @@
+{
+  "manifest": {
+    "name": "Esteira",
+    "description": "Quadro das demandas que um comando lista, uma sessão de agente por demanda na própria worktree.",
+    "surfaces": {
+      "main": {
+        "title": "Esteira"
+      }
+    }
+  }
+}

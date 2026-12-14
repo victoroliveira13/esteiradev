@@ -1,0 +1,111 @@
+{
+  "sidebar": {
+    "title": "A fazer",
+    "filter": "Filtrar",
+    "start": "Iniciar esta demanda",
+    "empty": "Nada esperando",
+    "allGroups": "Todas",
+    "hide": "Ocultar da fila",
+    "unhide": "Voltar para a fila",
+    "showHidden": "Ocultos ({n})",
+    "backToQueue": "Ver a fila",
+    "hideGroup": "Ocultar esta sprint",
+    "showGroup": "Mostrar esta sprint",
+    "hiddenGroups": {
+      "one": "{count} sprint oculta",
+      "other": "{count} sprints ocultas"
+    }
+  },
+  "card": {
+    "open": "Abrir sessão",
+    "archive": "Tirar da esteira (apaga a worktree)",
+    "done": "Passou por todas as etapas",
+    "queued": "Esperando vaga nesta etapa",
+    "yourTurn": "Aguarda você",
+    "working": "Trabalhando",
+    "starting": "Iniciando",
+    "parked": "Sessão fechada: clique no terminal para refazer a etapa",
+    "noRole": "O agente {role} não tem instruções: edite no cabeçalho da coluna",
+    "remove": "Tirar da esteira (apaga a worktree)",
+    "subagent": "Esperando o subagente {label}"
+  },
+  "contract": "Esta sessão cuida só desta etapa: as próximas rodam em sessões próprias, que a Esteira abre. Quando esta etapa terminar, grave a linha {done} no arquivo {file} na raiz desta worktree e pare: não comece o trabalho da etapa seguinte, mesmo que eu diga ok ou segue. Se parar para me perguntar algo ou não conseguir terminar, não grave {done}: grave uma linha dizendo o motivo. Se esta etapa pede a minha revisão antes de publicar algo, grave {review} e o nome do arquivo do rascunho em vez de {done}, e espere. Se uma etapa anterior precisar ajustar algo antes, grave {back} e o que ajustar: o card volta para lá e retorna para cá depois do ajuste.",
+  "noConfig": "Não consegui ler {path}: {error}",
+  "noFlow": "Nenhuma esteira configurada",
+  "done": "Concluído",
+  "title": "Esteira",
+  "handoff": "Card {id} ({titulo}). Você é o agente {role}: leia {home}/instrucoes.md e {home}/memoria.md antes de começar, e registre em {home}/memoria.md o que aprender que valha para os próximos cards.",
+  "role": {
+    "description": "Como este agente trabalha. Cada card ganha a sua sessão, que lê estas instruções e a memória.",
+    "name": "Agente",
+    "instructions": "Instruções do agente",
+    "memory": "Memória do agente (escrita pelas sessões)",
+    "noMemory": "Nada aprendido ainda",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "none": "Sem agente",
+    "noName": "Dê um nome ao agente",
+    "nameHint": "Escolha abaixo ou digite um agente novo"
+  },
+  "stage": {
+    "new": "Novo agente na esteira",
+    "title": "Agente {stage}",
+    "limit": "Cards ao mesmo tempo (0 = sem limite)",
+    "prompt": "O que a etapa pede ao card",
+    "promptHint": "Use {id} e {titulo} para o card",
+    "delete": "Tirar da esteira",
+    "notEmpty": "Tire os cards desta coluna antes de removê-la",
+    "badLimit": "O limite é um número inteiro, 0 para nenhum",
+    "add": "Incluir agente",
+    "edit": "Editar agente"
+  },
+  "refresh": "Atualizar",
+  "closeDone": {
+    "label": "Encerrar os cards concluídos na origem",
+    "noCommand": "Defina \"encerrados\" no config.json para achar os cards concluídos na origem",
+    "dirty": "Não encerrado: a worktree tem alterações sem commit",
+    "unpushed": "Não encerrado: a branch tem commits que nenhum remoto tem"
+  },
+  "cardView": {
+    "noCommand": "Defina \"detalhe\" no config.json para ver o card",
+    "loading": "Buscando o card",
+    "web": "Abrir no {source}",
+    "back": "Voltar ao quadro (Esc)",
+    "comments": {
+      "one": "{count} comentário",
+      "other": "{count} comentários"
+    },
+    "attachments": "Anexos",
+    "open": "Ver card",
+    "browser": "navegador"
+  },
+  "review": {
+    "title": "Rascunho para revisar: {file}",
+    "waiting": "Rascunho aguardando sua revisão",
+    "open": "Revisar rascunho",
+    "approve": "Aprovar e publicar",
+    "askChanges": "Pedir ajuste",
+    "adjustHint": "O que mudar no rascunho",
+    "send": "Enviar",
+    "approved": "Aprovado: publique o {file} exatamente como está e depois grave {done} no {status}.",
+    "adjust": "Ajuste o {file} como pedido abaixo e grave {review} {file} no {status} de novo para eu revisar.\n\n{text}"
+  },
+  "returned": "A etapa seguinte devolveu este card para ajustar: {text}",
+  "resume": "O card voltou para esta etapa. Retome de onde parou e, quando a etapa terminar, grave {done} no {file}.",
+  "held": "{count} · {held} reservada",
+  "goesBack": "Volta para {role}",
+  "gate": {
+    "noReview": "Recusado: a etapa disse concluído sem a revisão aprovada na Esteira",
+    "release": "Aguardando você liberar esta etapa",
+    "releaseButton": "Liberar"
+  },
+  "loading": "Carregando a esteira",
+  "reviewPR": {
+    "button": {
+      "one": "Revisão: {count} pedido",
+      "other": "Revisão: {count} pedidos"
+    },
+    "noStage": "Nenhuma etapa com o papel {role} para tratar a revisão",
+    "after": "Quando tratar todas as threads, grave {done} no {file} na raiz desta worktree e pare: a Esteira leva o card ao {role} para o push."
+  }
+}
