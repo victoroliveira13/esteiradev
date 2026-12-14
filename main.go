@@ -44,6 +44,7 @@ const (
 	onHideGroup                            = "hideGroup:"
 	onShowGroup                            = "showGroup:"
 	onToggleHiddenGroups extension.Handler = "toggleHiddenGroups"
+	onToggleEpic                           = "toggleEpic:"
 	onShowHidden         extension.Handler = "showHidden"
 	todosGrupos                            = "*"
 	boardGroup                             = "esteira"
@@ -106,6 +107,13 @@ type item struct {
 	// Destaque puts the demand at the top of the sidebar in every group: the
 	// bugs, in the YouTrack source.
 	Destaque bool `json:"destaque"`
+	// Pai is the demand's epic, which the sidebar gathers its children under.
+	Pai *pai `json:"pai,omitempty"`
+}
+
+type pai struct {
+	ID     string `json:"id"`
+	Titulo string `json:"titulo"`
 }
 
 // grupo is one choice of the sidebar's group menu.
@@ -178,10 +186,12 @@ type app struct {
 	ocultos          map[string]bool
 	verOcultos       bool
 	verGruposOcultos bool
-	filtro           string
-	grupo            string
-	erro             string
-	edicao           *edicao
+	// epicosFechados are the epics folded in the sidebar, by id.
+	epicosFechados map[string]bool
+	filtro         string
+	grupo          string
+	erro           string
+	edicao         *edicao
 	// carregou is set once config.json was read, so the first frame says
 	// loading instead of "no flow".
 	carregou bool
@@ -300,6 +310,12 @@ func (a *app) onEvent(ctx context.Context, e extension.EventData) {
 		if est := a.esteira(); est != nil {
 			a.marcarOculto(chaveGrupo(est.Projeto, strings.TrimPrefix(h, onHideGroup)), true)
 		}
+	case strings.HasPrefix(h, onToggleEpic):
+		id := strings.TrimPrefix(h, onToggleEpic)
+		if a.epicosFechados == nil {
+			a.epicosFechados = map[string]bool{}
+		}
+		a.epicosFechados[id] = !a.epicosFechados[id]
 	case e.Handler == onToggleHiddenGroups:
 		a.verGruposOcultos = !a.verGruposOcultos
 	case strings.HasPrefix(h, onShowGroup):
@@ -886,6 +902,12 @@ func (a *app) ocultar(id string, oculto bool) {
 		return
 	}
 	a.marcarOculto(e.Projeto+"|"+id, oculto)
+}
+
+// demandaOculta says whether the demand is hidden: on its own, or because its
+// epic is, which takes the epic's children along.
+func (a *app) demandaOculta(projeto string, it item) bool {
+	return a.ocultos[projeto+"|"+it.ID] || (it.Pai != nil && a.ocultos[projeto+"|"+it.Pai.ID])
 }
 
 // chaveGrupo is how a hidden group is kept beside the hidden demands.

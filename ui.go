@@ -81,7 +81,7 @@ func (a *app) lateral() extension.Node {
 		if e == nil || a.cartao(e.Projeto+"|"+it.ID) != nil || a.arquivado(e.Projeto+"|"+it.ID) {
 			continue
 		}
-		oculto := a.ocultos[e.Projeto+"|"+it.ID]
+		oculto := a.demandaOculta(e.Projeto, it)
 		if oculto {
 			nOcultos++
 		}
@@ -101,7 +101,8 @@ func (a *app) lateral() extension.Node {
 		}
 	}
 	ativo := grupoAtivo(a.grupo, menu, grupos)
-	var bugs, demais []extension.Node
+	var bugs []extension.Node
+	var demais []item
 	for _, it := range livres {
 		if ativo != todosGrupos && it.Grupo != ativo && !it.Destaque {
 			continue
@@ -112,7 +113,7 @@ func (a *app) lateral() extension.Node {
 		if it.Destaque {
 			bugs = append(bugs, a.itemFila(it))
 		} else {
-			demais = append(demais, a.itemFila(it))
+			demais = append(demais, it)
 		}
 	}
 	itens := len(bugs) + len(demais)
@@ -127,7 +128,10 @@ func (a *app) lateral() extension.Node {
 			lista = append(append(lista, secaoLateral(a.t("sidebar.bugs"), len(bugs), corBug)), bugs...)
 		}
 		if len(demais) > 0 {
-			lista = append(append(lista, secaoLateral(rotulo, len(demais), "")), demais...)
+			lista = append(lista, secaoLateral(rotulo, len(demais), ""))
+			for _, b := range agruparPorEpico(demais) {
+				lista = append(lista, a.blocoFila(b))
+			}
 		}
 	}
 	if arq := a.listaArquivados(); len(arq) > 0 {
@@ -217,6 +221,89 @@ func (a *app) linhaGrupo(olho *extension.Node, nome, periodo string, marcado, ap
 				))))
 }
 
+// bloco is one entry of the sidebar's queue: a demand on its own, or an epic
+// with its children, the epic itself in Item when the queue lists it too.
+type bloco struct {
+	Item   *item
+	Epico  *pai
+	Filhos []item
+}
+
+// agruparPorEpico gathers the demands under their epics, each group where
+// its first demand was, and the rest in their order.
+func agruparPorEpico(itens []item) []bloco {
+	temFilhos := map[string]bool{}
+	for _, it := range itens {
+		if it.Pai != nil {
+			temFilhos[it.Pai.ID] = true
+		}
+	}
+	var blocos []bloco
+	posicao := map[string]int{}
+	grupo := func(p pai) *bloco {
+		i, ok := posicao[p.ID]
+		if !ok {
+			i = len(blocos)
+			posicao[p.ID] = i
+			blocos = append(blocos, bloco{Epico: &p})
+		}
+		return &blocos[i]
+	}
+	for _, it := range itens {
+		switch {
+		case it.Pai != nil:
+			b := grupo(*it.Pai)
+			b.Filhos = append(b.Filhos, it)
+		case temFilhos[it.ID]:
+			b := grupo(pai{ID: it.ID, Titulo: it.Titulo})
+			b.Item, b.Epico.Titulo = &it, it.Titulo
+		default:
+			blocos = append(blocos, bloco{Item: &it})
+		}
+	}
+	return blocos
+}
+
+// blocoFila draws an entry of the queue: an epic is a heading that folds its
+// children, and takes the demand's actions when the queue lists it.
+func (a *app) blocoFila(b bloco) extension.Node {
+	if b.Epico == nil {
+		return a.itemFila(*b.Item)
+	}
+	aberto := !a.epicosFechados[b.Epico.ID]
+	seta := "chevron-down"
+	if !aberto {
+		seta = "chevron-right"
+	}
+	dobrar := extension.Handler(onToggleEpic + b.Epico.ID)
+	cabeca := []extension.Node{extension.Box.New(extension.BoxProps{Grow: 1},
+		extension.PopoverRow.New(extension.PopoverRowProps{OnPress: dobrar},
+			extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, Align: extension.AlignCenter},
+				extension.Glyph.New(extension.GlyphProps{Name: extension.Icon(seta), Size: 12, Color: corApagada}),
+				extension.Glyph.New(extension.GlyphProps{Name: "layers", Size: 12, Color: corApagada}),
+				extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: b.Epico.Titulo, Size: 13, Weight: extension.FontSemibold, MaxLines: 1})),
+				extension.Label.New(extension.LabelProps{Text: strconv.Itoa(len(b.Filhos)), Size: 11, Color: corApagada}),
+			)))}
+	entradas := []extension.MenuEntry{{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + b.Epico.ID)}}
+	if b.Item != nil {
+		acao, menu := a.acoesFila(*b.Item)
+		cabeca = append(cabeca, acao)
+		entradas = append(entradas, menu...)
+	}
+	filhos := make([]extension.Node, 0, len(b.Filhos))
+	for _, it := range b.Filhos {
+		filhos = append(filhos, a.itemFila(it))
+	}
+	return extension.Box.New(extension.BoxProps{Gap: 2},
+		extension.ContextMenu.New(extension.ContextMenuProps{Entries: entradas},
+			extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, cabeca...)).WithKey("epico:"+b.Epico.ID),
+		extension.Collapse.New(extension.CollapseProps{Open: aberto},
+			extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow},
+				extension.Box.New(extension.BoxProps{Width: 12}),
+				extension.Box.New(extension.BoxProps{Grow: 1, Gap: 2}, filhos...))),
+	).WithKey("bloco:" + b.Epico.ID)
+}
+
 func (a *app) itemFila(it item) extension.Node {
 	marca := extension.Glyph.New(extension.GlyphProps{Name: "circle-dashed", Size: 12, Color: corApagada})
 	if it.Destaque {
@@ -229,19 +316,26 @@ func (a *app) itemFila(it item) extension.Node {
 				extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: it.Titulo, Size: 13, MaxLines: 1})),
 				extension.Label.New(extension.LabelProps{Text: it.ID, Mono: true, Size: 11, Color: corApagada}),
 			)))
+	acao, menu := a.acoesFila(it)
+	linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, texto, acao)
+	entradas := append([]extension.MenuEntry{{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + it.ID)}}, menu...)
+	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: entradas}, linha).WithKey(it.ID)
+}
+
+// acoesFila is a queued demand's button and menu entries past "see card":
+// start it, or hide it; in the hidden view, bring it back.
+func (a *app) acoesFila(it item) (extension.Node, []extension.MenuEntry) {
 	acao := extension.IconAction.New(extension.IconActionProps{Icon: "play", Label: a.t("sidebar.start"), OnPress: extension.Handler(onStart + it.ID)})
 	ocultar := extension.MenuEntry{Label: a.t("sidebar.hide"), Icon: "eye-off", OnSelect: extension.Handler(onHide + it.ID)}
 	if a.verOcultos {
 		acao = extension.IconAction.New(extension.IconActionProps{Icon: "eye", Label: a.t("sidebar.unhide"), OnPress: extension.Handler(onUnhide + it.ID)})
 		ocultar = extension.MenuEntry{Label: a.t("sidebar.unhide"), Icon: "eye", OnSelect: extension.Handler(onUnhide + it.ID)}
 	}
-	linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, texto, acao)
-	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: []extension.MenuEntry{
-		{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + it.ID)},
+	return acao, []extension.MenuEntry{
 		{Label: a.t("sidebar.start"), Icon: "play", OnSelect: extension.Handler(onStart + it.ID)},
 		{Kind: extension.MenuSeparator},
 		ocultar,
-	}}, linha).WithKey(it.ID)
+	}
 }
 
 // listaArquivados is the active flow's archived cards, in every group: they

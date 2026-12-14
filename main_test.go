@@ -407,3 +407,46 @@ func TestVoltarArquivadoSoVoltaSeAFonteAindaLista(t *testing.T) {
 		}
 	}
 }
+
+func TestAgruparPorEpicoJuntaOsFilhosSobOEpico(t *testing.T) {
+	e := &pai{ID: "E-1", Titulo: "Épico"}
+	f := &pai{ID: "E-2", Titulo: "Fora da fila"}
+	blocos := agruparPorEpico([]item{
+		{ID: "A-1"},
+		{ID: "A-2", Pai: e},
+		{ID: "E-1", Titulo: "Épico"},
+		{ID: "A-3", Pai: f},
+		{ID: "A-4", Pai: e},
+	})
+	var got []string
+	for _, b := range blocos {
+		s := ""
+		if b.Epico != nil {
+			s = b.Epico.ID + "["
+			if b.Item != nil {
+				s += "*"
+			}
+			for _, x := range b.Filhos {
+				s += " " + x.ID
+			}
+			s += "]"
+		} else {
+			s = b.Item.ID
+		}
+		got = append(got, s)
+	}
+	if want := "A-1,E-1[* A-2 A-4],E-2[ A-3]"; strings.Join(got, ",") != want {
+		t.Fatalf("got %s, want %s", strings.Join(got, ","), want)
+	}
+}
+
+func TestOcultarEpicoLevaOsFilhos(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p"}}}}
+	a.carregarOcultos()
+	a.ocultar("E-1", true)
+	filho := item{ID: "A-1", Pai: &pai{ID: "E-1"}}
+	outro := item{ID: "A-2", Pai: &pai{ID: "E-2"}}
+	if !a.demandaOculta("p", item{ID: "E-1"}) || !a.demandaOculta("p", filho) || a.demandaOculta("p", outro) {
+		t.Fatal("ocultar o épico deve ocultar só ele e os filhos dele")
+	}
+}
