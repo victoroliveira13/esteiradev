@@ -14,7 +14,8 @@
     "hiddenGroups": {
       "one": "{count} hidden sprint",
       "other": "{count} hidden sprints"
-    }
+    },
+    "bugs": "Bugs"
   },
   "card": {
     "open": "Open session",
@@ -106,6 +107,22 @@
       "other": "Review: {count} requests"
     },
     "noStage": "No stage with the role {role} to handle the review",
-    "after": "When every thread is handled, write {done} to {file} at the root of this worktree and stop: the board takes the card to {role} for the push."
+    "after": "When every thread is handled, write {done} to {file} at the root of this worktree and stop: the board takes the card to {role} for the push.",
+    "handle": "Handle review"
+  },
+  "inbox": {
+    "title": "Waiting on you",
+    "review": "Draft ready to review",
+    "release": "Ready to deliver"
+  },
+  "summary": {
+    "running": {
+      "one": "{count} running",
+      "other": "{count} running"
+    },
+    "waiting": {
+      "one": "{count} waits on you",
+      "other": "{count} wait on you"
+    }
   }
 }

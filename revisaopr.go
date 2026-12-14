@@ -193,20 +193,6 @@ func (a *app) tratarRevisao(ctx context.Context, c *cartao) {
 	a.liberar(ctx, c.Projeto, origem)
 }
 
-func (a *app) botaoRevisaoPR(c *cartao) []extension.Node {
-	if len(c.threads) == 0 {
-		return nil
-	}
-	botao := extension.Button.New(extension.ButtonProps{
-		Text: a.t("reviewPR.button", i18n.Args{"count": len(c.threads)}), Icon: "message-square-warning",
-		Variant: extension.VariantGhost, Size: extension.SizeXS, OnPress: extension.Handler(onReviewPR + c.key()),
-	})
-	// A button takes no border color: a red box one pixel bigger draws it, and
-	// the opaque box inside keeps the button off a translucent surface.
-	return []extension.Node{extension.Box.New(extension.BoxProps{Padding: 1, Radius: 7, Background: corBug},
-		extension.Box.New(extension.BoxProps{Radius: 6, Background: "background"}, botao))}
-}
-
 // prDaWorktree is the open pull request of the worktree's branch, nil when it
 // has none.
 func prDaWorktree(ctx context.Context, path, usuario string) (*extension.PullRequest, error) {

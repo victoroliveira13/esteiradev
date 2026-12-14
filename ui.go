@@ -27,8 +27,11 @@ func (a *app) render() {
 }
 
 func (a *app) tela() extension.Node {
-	principal := extension.Box.New(extension.BoxProps{Grow: 1},
-		a.topo(), extension.Separator.New(extension.NoProps{}), a.colunas())
+	partes := []extension.Node{a.topo(), extension.Separator.New(extension.NoProps{})}
+	if faixa, ok := a.faixaEspera(); ok {
+		partes = append(partes, faixa)
+	}
+	principal := extension.Box.New(extension.BoxProps{Grow: 1}, append(partes, a.colunas())...)
 	if a.aberto != nil {
 		principal = a.telaCard()
 	}
@@ -52,6 +55,7 @@ func (a *app) topo() extension.Node {
 	case a.esteira() != nil:
 		filhos = append(filhos, extension.Label.New(extension.LabelProps{Text: a.esteira().Projeto, Color: corApagada}))
 	}
+	filhos = append(filhos, a.resumo()...)
 	filhos = append(filhos,
 		extension.Box.New(extension.BoxProps{Grow: 1}),
 		extension.IconAction.New(extension.IconActionProps{Icon: "archive-restore", Label: a.t("closeDone.label"), OnPress: onCloseDone}),
@@ -94,8 +98,7 @@ func (a *app) lateral() extension.Node {
 		}
 	}
 	ativo := grupoAtivo(a.grupo, menu, grupos)
-	var itens []extension.Node
-	sort.SliceStable(livres, func(i, j int) bool { return livres[i].Destaque && !livres[j].Destaque })
+	var bugs, demais []extension.Node
 	for _, it := range livres {
 		if ativo != todosGrupos && it.Grupo != ativo && !it.Destaque {
 			continue
@@ -103,15 +106,30 @@ func (a *app) lateral() extension.Node {
 		if f := strings.ToLower(a.filtro); f != "" && !strings.Contains(strings.ToLower(it.ID+" "+it.Titulo), f) {
 			continue
 		}
-		itens = append(itens, a.itemFila(it))
+		if it.Destaque {
+			bugs = append(bugs, a.itemFila(it))
+		} else {
+			demais = append(demais, a.itemFila(it))
+		}
 	}
+	itens := len(bugs) + len(demais)
 	lista := []extension.Node{extension.InlineEmptyState.New(extension.EmptyStateProps{Icon: "inbox", Title: a.t("sidebar.empty")})}
-	if len(itens) > 0 {
-		lista = itens
+	if itens > 0 {
+		rotulo := ativo
+		if ativo == todosGrupos {
+			rotulo = a.t("sidebar.allGroups")
+		}
+		lista = nil
+		if len(bugs) > 0 {
+			lista = append(append(lista, secaoLateral(a.t("sidebar.bugs"), len(bugs), corBug)), bugs...)
+		}
+		if len(demais) > 0 {
+			lista = append(append(lista, secaoLateral(rotulo, len(demais), "")), demais...)
+		}
 	}
 	cabecalho := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 16, Height: 48, Align: extension.AlignCenter},
 		extension.Label.New(extension.LabelProps{Text: a.t("sidebar.title"), Weight: extension.FontSemibold}),
-		extension.Label.New(extension.LabelProps{Text: strconv.Itoa(len(itens)), Size: 12, Color: corApagada}),
+		extension.Label.New(extension.LabelProps{Text: strconv.Itoa(itens), Size: 12, Color: corApagada}),
 		extension.Box.New(extension.BoxProps{Grow: 1}),
 		a.botaoOcultos(nOcultos),
 	)
@@ -194,21 +212,40 @@ func (a *app) linhaGrupo(olho *extension.Node, nome, periodo string, marcado, ap
 }
 
 func (a *app) itemFila(it item) extension.Node {
+	marca := extension.Glyph.New(extension.GlyphProps{Name: "circle-dashed", Size: 12, Color: corApagada})
+	if it.Destaque {
+		marca = extension.Glyph.New(extension.GlyphProps{Name: "bug", Size: 12, Color: corBug})
+	}
 	texto := extension.Box.New(extension.BoxProps{Grow: 1},
 		extension.PopoverRow.New(extension.PopoverRowProps{OnPress: extension.Handler(onCardOpen + it.ID)},
-			extension.Box.New(extension.BoxProps{Gap: 2},
-				extension.Label.New(extension.LabelProps{Text: it.Titulo, Size: 13, MaxLines: 2}),
-				a.idDaFila(it),
+			extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, Align: extension.AlignCenter},
+				marca,
+				extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: it.Titulo, Size: 13, MaxLines: 1})),
+				extension.Label.New(extension.LabelProps{Text: it.ID, Mono: true, Size: 11, Color: corApagada}),
 			)))
-	acoes := []extension.Node{texto}
+	acao := extension.IconAction.New(extension.IconActionProps{Icon: "play", Label: a.t("sidebar.start"), OnPress: extension.Handler(onStart + it.ID)})
+	ocultar := extension.MenuEntry{Label: a.t("sidebar.hide"), Icon: "eye-off", OnSelect: extension.Handler(onHide + it.ID)}
 	if a.verOcultos {
-		acoes = append(acoes, extension.IconAction.New(extension.IconActionProps{Icon: "eye", Label: a.t("sidebar.unhide"), OnPress: extension.Handler(onUnhide + it.ID)}))
-	} else {
-		acoes = append(acoes,
-			extension.IconAction.New(extension.IconActionProps{Icon: "eye-off", Label: a.t("sidebar.hide"), OnPress: extension.Handler(onHide + it.ID)}),
-			extension.IconAction.New(extension.IconActionProps{Icon: "play", Label: a.t("sidebar.start"), OnPress: extension.Handler(onStart + it.ID)}))
+		acao = extension.IconAction.New(extension.IconActionProps{Icon: "eye", Label: a.t("sidebar.unhide"), OnPress: extension.Handler(onUnhide + it.ID)})
+		ocultar = extension.MenuEntry{Label: a.t("sidebar.unhide"), Icon: "eye", OnSelect: extension.Handler(onUnhide + it.ID)}
 	}
-	return extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 8, PaddingY: 8, Align: extension.AlignCenter, Radius: 6}, acoes...).WithKey(it.ID)
+	linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, texto, acao)
+	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: []extension.MenuEntry{
+		{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + it.ID)},
+		{Label: a.t("sidebar.start"), Icon: "play", OnSelect: extension.Handler(onStart + it.ID)},
+		{Kind: extension.MenuSeparator},
+		ocultar,
+	}}, linha).WithKey(it.ID)
+}
+
+// secaoLateral heads a block of the sidebar with its name and count.
+func secaoLateral(nome string, n int, cor string) extension.Node {
+	if cor == "" {
+		cor = corApagada
+	}
+	return extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 6, PaddingX: 8, PaddingY: 6, Align: extension.AlignCenter},
+		extension.Label.New(extension.LabelProps{Text: strings.ToUpper(nome), Size: 11, Weight: extension.FontSemibold, Color: cor, MaxLines: 1}),
+		extension.Label.New(extension.LabelProps{Text: strconv.Itoa(n), Size: 11, Color: corApagada}))
 }
 
 // botaoOcultos switches the sidebar between the queue and the hidden demands.
@@ -233,12 +270,18 @@ func (a *app) colunas() extension.Node {
 	}
 	cols := make([]extension.Node, 0, len(e.Etapas)+1)
 	for i, et := range e.Etapas {
-		cols = append(cols, a.coluna(e, i, et.Papel))
+		cols = append(cols, a.coluna(e, i, et.Papel), divisoria())
 	}
 	cols = append(cols,
 		extension.IconAction.New(extension.IconActionProps{Icon: "plus", Label: a.t("stage.add"), OnPress: onStageNew}),
+		divisoria(),
 		a.coluna(e, len(e.Etapas), a.t("done")))
 	return extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 12, Padding: 12, Grow: 1}, cols...)
+}
+
+// divisoria is the hairline between two columns.
+func divisoria() extension.Node {
+	return extension.Box.New(extension.BoxProps{Width: 1, Background: "border"})
 }
 
 func (a *app) coluna(e *esteira, i int, nome string) extension.Node {
@@ -264,65 +307,93 @@ func (a *app) coluna(e *esteira, i int, nome string) extension.Node {
 			extension.Label.New(extension.LabelProps{Text: nome, Size: 13, Weight: extension.FontSemibold, MaxLines: 1})),
 		extension.Label.New(extension.LabelProps{Text: a.contagem(e, i, len(cards)), Size: 12, Color: corApagada}),
 	}
-	fundo := ""
 	if i < len(e.Etapas) {
-		// Opaque on purpose: the column is translucent, and lich's window
-		// panics drawing a button straight on it.
-		fundo = "background"
 		filhos = append(filhos,
 			extension.IconAction.New(extension.IconActionProps{Icon: "pencil", Label: a.t("stage.edit"), OnPress: extension.Handler(onStageOpen + strconv.Itoa(i))}))
 	}
-	cabecalho := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 8, Height: 32, Radius: 6, Align: extension.AlignCenter, Background: fundo}, filhos...)
+	cabecalho := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 8, Height: 32, Align: extension.AlignCenter}, filhos...)
 	lista := extension.SortableList.New(extension.SortableListProps{Group: boardGroup, Gap: 8, OnMove: extension.Handler(onMove + strconv.Itoa(i)), OnReorder: extension.Handler(onReorder + strconv.Itoa(i))}, cards...).WithKey("etapa-" + strconv.Itoa(i))
-	return extension.Box.New(extension.BoxProps{Grow: 1, Gap: 8, Padding: 8, Radius: 10, Background: "muted", Align: extension.AlignStretch},
+	return extension.Box.New(extension.BoxProps{Grow: 1, Gap: 8, Padding: 8, Align: extension.AlignStretch},
 		cabecalho, extension.Scroll.New(extension.ScrollProps{}, lista))
 }
 
 func (a *app) card(c *cartao, concluida bool) extension.Node {
 	marca, situacao := a.situacao(c, concluida)
-	acoes := []extension.Node{}
-	if e := a.esteiraDe(c.Projeto); e != nil && c.Pendente && c.Etapa < len(e.Etapas) && e.Etapas[c.Etapa].Liberar && !c.Liberado {
-		acoes = append(acoes, extension.Button.New(extension.ButtonProps{Text: a.t("gate.releaseButton"), Icon: "play", Size: extension.SizeXS, OnPress: extension.Handler(onRelease + c.key())}))
+	var canto extension.Node
+	switch {
+	case c.diff.Added+c.diff.Deleted > 0:
+		canto = extension.DiffStat.New(extension.DiffStatProps{Added: c.diff.Added, Deleted: c.diff.Deleted})
+	case c.pr != nil:
+		canto = extension.Label.New(extension.LabelProps{Text: "PR #" + strconv.Itoa(c.pr.Number), Mono: true, Size: 11, Color: corApagada})
 	}
-	if c.Revisao != "" {
-		acoes = append(acoes, extension.IconAction.New(extension.IconActionProps{Icon: "file-search", Label: a.t("review.open"), OnPress: extension.Handler(onReviewOpen + c.key())}))
+	topo := []extension.Node{
+		extension.HoverLink.New(extension.LinkProps{Text: c.ID, OnPress: extension.Handler(onCardOpen + c.ID)}),
+		extension.Box.New(extension.BoxProps{Grow: 1}),
 	}
-	acoes = append(acoes,
-		extension.IconAction.New(extension.IconActionProps{Icon: "square-terminal", Label: a.t("card.open"), OnPress: extension.Handler(onFocus + c.key())}),
-	)
+	if canto.Type != "" {
+		topo = append(topo, canto)
+	}
+	topo = append(topo, extension.IconAction.New(extension.IconActionProps{Icon: "square-terminal", Label: a.t("card.open"), OnPress: extension.Handler(onFocus + c.key())}))
+	cor := a.corDoCard(c, concluida)
+	corTitulo := ""
 	if concluida {
-		acoes = append(acoes, extension.IconAction.New(extension.IconActionProps{Icon: "archive", Label: a.t("card.archive"), OnPress: extension.Handler(onArchive + c.key())}))
+		corTitulo = corApagada
 	}
-	topo := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 6, Align: extension.AlignCenter},
-		append([]extension.Node{
-			extension.HoverLink.New(extension.LinkProps{Text: c.ID, OnPress: extension.Handler(onCardOpen + c.ID)}),
-			extension.Box.New(extension.BoxProps{Grow: 1}),
-		}, acoes...)...)
 	corSituacao := corApagada
-	if (c.Aguardando || !c.viva && !c.Pendente) && !concluida {
-		corSituacao = corAguardando
+	if cor == corAguardando || cor == corBug {
+		corSituacao = cor
 	}
-	rodape := []extension.Node{marca, extension.Box.New(extension.BoxProps{Grow: 1},
-		extension.Label.New(extension.LabelProps{Text: situacao, Size: 12, Color: corSituacao, MaxLines: 2}))}
-	if c.diff.Added+c.diff.Deleted > 0 {
-		rodape = append(rodape, extension.DiffStat.New(extension.DiffStatProps{Added: c.diff.Added, Deleted: c.diff.Deleted}))
+	linhas := []extension.Node{
+		extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 6, Align: extension.AlignCenter}, topo...),
+		extension.Label.New(extension.LabelProps{Text: c.Titulo, Size: 13, MaxLines: 2, Color: corTitulo}),
+		a.voltaDoCard(c),
+		extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 6, Align: extension.AlignCenter},
+			marca, extension.Box.New(extension.BoxProps{Grow: 1},
+				extension.Label.New(extension.LabelProps{Text: situacao, Size: 12, Color: corSituacao, MaxLines: 1}))),
 	}
 	// Only an opaque background here: lich's window panics drawing a button
 	// over a translucent one.
-	corpo := extension.Box.New(extension.BoxProps{Gap: 8, Padding: 12, Radius: 8, Background: "background"},
-		topo,
-		extension.Label.New(extension.LabelProps{Text: c.Titulo, Size: 13, MaxLines: 3}),
-		a.voltaDoCard(c),
-		extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow}, a.botaoRevisaoPR(c)...),
-		extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 6, Align: extension.AlignCenter}, rodape...),
-	)
-	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: []extension.MenuEntry{
+	corpo := extension.Box.New(extension.BoxProps{Gap: 6, Padding: 12, Radius: 8, Background: "background"}, linhas...)
+	if cor != "" {
+		// A box takes no border color: a box in the state's color one pixel
+		// bigger draws it.
+		corpo = extension.Box.New(extension.BoxProps{Padding: 1, Radius: 9, Background: cor}, corpo)
+	}
+	entradas := []extension.MenuEntry{
 		{Label: a.t("card.open"), Icon: "square-terminal", OnSelect: extension.Handler(onFocus + c.key())},
 		{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + c.ID)},
 		{Label: a.t("review.open"), Icon: "file-search", Disabled: c.Revisao == "", OnSelect: extension.Handler(onReviewOpen + c.key())},
-		{Kind: extension.MenuSeparator},
-		{Label: a.t("card.remove"), Icon: "trash-2", Variant: extension.VariantDestructive, OnSelect: extension.Handler(onArchive + c.key())},
-	}}, corpo).WithKey(c.key())
+	}
+	if a.precisaLiberar(c) {
+		entradas = append(entradas, extension.MenuEntry{Label: a.t("gate.releaseButton"), Icon: "play", OnSelect: extension.Handler(onRelease + c.key())})
+	}
+	if len(c.threads) > 0 {
+		entradas = append(entradas, extension.MenuEntry{Label: a.t("reviewPR.handle"), Icon: "message-square-warning", OnSelect: extension.Handler(onReviewPR + c.key())})
+	}
+	entradas = append(entradas,
+		extension.MenuEntry{Kind: extension.MenuSeparator},
+		extension.MenuEntry{Label: a.t("card.remove"), Icon: "trash-2", Variant: extension.VariantDestructive, OnSelect: extension.Handler(onArchive + c.key())})
+	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: entradas}, corpo).WithKey(c.key())
+}
+
+// corDoCard is the color of the card's frame: red for a pull request review
+// to handle, amber when it waits on you, blue while it runs, none otherwise.
+func (a *app) corDoCard(c *cartao, concluida bool) string {
+	switch {
+	case concluida:
+		return ""
+	case len(c.threads) > 0:
+		return corBug
+	case c.Revisao != "", c.Pendente && c.Aguardando:
+		return corAguardando
+	case c.Pendente:
+		return ""
+	case !c.viva, c.Aguardando:
+		return corAguardando
+	case c.ocupada:
+		return corOcupada
+	}
+	return ""
 }
 
 // situacao is the card's mark and one line saying where it stands.
@@ -363,6 +434,9 @@ func (a *app) contagem(e *esteira, i, n int) string {
 		}
 	}
 	if reservas == 0 {
+		if i < len(e.Etapas) && e.Etapas[i].Limite > 0 {
+			return strconv.Itoa(n) + " / " + strconv.Itoa(e.Etapas[i].Limite)
+		}
 		return strconv.Itoa(n)
 	}
 	return a.t("held", i18n.Args{"count": n, "held": reservas})
@@ -384,12 +458,110 @@ func (a *app) voltaDoCard(c *cartao) extension.Node {
 		extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: texto, Size: 12, Color: corAguardando, MaxLines: 2})))
 }
 
-// idDaFila is the demand's id under its title, with a bug's mark beside it.
-func (a *app) idDaFila(it item) extension.Node {
-	id := extension.Label.New(extension.LabelProps{Text: it.ID, Mono: true, Size: 11, Color: corApagada})
-	if !it.Destaque {
-		return id
+// pedido is what a card waits on from you: the line that says it and the
+// button that does it.
+type pedido struct {
+	cor, texto, botao string
+	variante          extension.Variant
+	acao              extension.Handler
+}
+
+// espera is what the card needs from you now, nil when it needs nothing.
+func (a *app) espera(c *cartao) *pedido {
+	switch {
+	case len(c.threads) > 0:
+		return &pedido{corBug, a.t("reviewPR.button", i18n.Args{"count": len(c.threads)}), a.t("reviewPR.handle"), extension.VariantDestructive, extension.Handler(onReviewPR + c.key())}
+	case c.Revisao != "":
+		return &pedido{corAguardando, a.t("inbox.review"), a.t("review.open"), extension.VariantDefault, extension.Handler(onReviewOpen + c.key())}
+	case a.precisaLiberar(c):
+		return &pedido{corAguardando, a.t("inbox.release"), a.t("gate.releaseButton"), extension.VariantDefault, extension.Handler(onRelease + c.key())}
+	case c.Pendente:
+		return nil
+	case !c.viva:
+		return &pedido{corAguardando, a.t("card.parked"), a.t("card.open"), extension.VariantOutline, extension.Handler(onFocus + c.key())}
+	case c.Aguardando:
+		motivo := c.Motivo
+		if motivo == "" {
+			motivo = a.t("card.yourTurn")
+		}
+		return &pedido{corAguardando, motivo, a.t("card.open"), extension.VariantOutline, extension.Handler(onFocus + c.key())}
 	}
-	return extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, Align: extension.AlignCenter},
-		extension.Glyph.New(extension.GlyphProps{Name: "bug", Size: 12, Color: corBug}), id)
+	return nil
+}
+
+func (a *app) precisaLiberar(c *cartao) bool {
+	e := a.esteiraDe(c.Projeto)
+	return e != nil && c.Pendente && c.Etapa < len(e.Etapas) && e.Etapas[c.Etapa].Liberar && !c.Liberado
+}
+
+// esperas are the cards of the shown flow that wait on you, in column order;
+// the Concluído column waits on nobody.
+func (a *app) esperas() []*cartao {
+	e := a.esteira()
+	if e == nil {
+		return nil
+	}
+	var fila []*cartao
+	for i := range e.Etapas {
+		for _, c := range daColuna(a.cartoes, e.Projeto, i) {
+			if a.espera(c) != nil {
+				fila = append(fila, c)
+			}
+		}
+	}
+	return fila
+}
+
+// faixaEspera lists, above the board, every card that waits on a click of
+// yours, one row each with the button that answers it.
+func (a *app) faixaEspera() (extension.Node, bool) {
+	cartoes := a.esperas()
+	if len(cartoes) == 0 {
+		return extension.Node{}, false
+	}
+	e := a.esteira()
+	linhas := []extension.Node{extension.Label.New(extension.LabelProps{Text: strings.ToUpper(a.t("inbox.title")), Size: 11, Weight: extension.FontSemibold, Color: corAguardando})}
+	for _, c := range cartoes {
+		p := a.espera(c)
+		papel := ""
+		if c.Etapa < len(e.Etapas) {
+			papel = e.Etapas[c.Etapa].Papel
+		}
+		linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 10, PaddingX: 12, PaddingY: 6, Radius: 7, Align: extension.AlignCenter, Background: "background"},
+			extension.StatusDot.New(extension.ColorProps{Color: p.cor}),
+			extension.HoverLink.New(extension.LinkProps{Text: c.ID, OnPress: extension.Handler(onCardOpen + c.ID)}),
+			extension.Label.New(extension.LabelProps{Text: papel, Size: 12, Color: corApagada, MaxLines: 1}),
+			extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: p.texto, Size: 12, MaxLines: 1})),
+			extension.Button.New(extension.ButtonProps{Text: p.botao, Size: extension.SizeXS, Variant: p.variante, OnPress: p.acao}),
+		)
+		// A box takes no border color: a box in the state's color one pixel
+		// bigger draws it, around the opaque row the button sits on.
+		linhas = append(linhas, extension.Box.New(extension.BoxProps{Padding: 1, Radius: 8, Background: p.cor}, linha).WithKey("espera-"+c.key()))
+	}
+	return extension.Box.New(extension.BoxProps{Gap: 6, PaddingX: 20, PaddingY: 8}, linhas...), true
+}
+
+// resumo says, in the header, how many cards are running and how many wait
+// on you.
+func (a *app) resumo() []extension.Node {
+	e := a.esteira()
+	if e == nil {
+		return nil
+	}
+	rodando := 0
+	for _, c := range a.cartoes {
+		if c.Projeto == e.Projeto && c.ocupada && !c.Pendente && c.Etapa < len(e.Etapas) {
+			rodando++
+		}
+	}
+	var filhos []extension.Node
+	if rodando > 0 {
+		filhos = append(filhos, extension.BeatingDot.New(extension.ColorProps{Color: corOcupada}),
+			extension.Label.New(extension.LabelProps{Text: a.t("summary.running", i18n.Args{"count": rodando}), Size: 12, Color: corApagada}))
+	}
+	if n := len(a.esperas()); n > 0 {
+		filhos = append(filhos, extension.StatusDot.New(extension.ColorProps{Color: corAguardando}),
+			extension.Label.New(extension.LabelProps{Text: a.t("summary.waiting", i18n.Args{"count": n}), Size: 12, Color: corAguardando}))
+	}
+	return filhos
 }

@@ -14,7 +14,8 @@
     "hiddenGroups": {
       "one": "{count} sprint oculta",
       "other": "{count} sprints ocultas"
-    }
+    },
+    "bugs": "Bugs"
   },
   "card": {
     "open": "Abrir sessão",
@@ -106,6 +107,22 @@
       "other": "Revisão: {count} pedidos"
     },
     "noStage": "Nenhuma etapa com o papel {role} para tratar a revisão",
-    "after": "Quando tratar todas as threads, grave {done} no {file} na raiz desta worktree e pare: a Esteira leva o card ao {role} para o push."
+    "after": "Quando tratar todas as threads, grave {done} no {file} na raiz desta worktree e pare: a Esteira leva o card ao {role} para o push.",
+    "handle": "Tratar revisão"
+  },
+  "inbox": {
+    "title": "Esperam você",
+    "review": "Rascunho pronto para revisar",
+    "release": "Pronto para entregar"
+  },
+  "summary": {
+    "running": {
+      "one": "{count} rodando",
+      "other": "{count} rodando"
+    },
+    "waiting": {
+      "one": "{count} espera você",
+      "other": "{count} esperam você"
+    }
   }
 }
