@@ -5,20 +5,45 @@ demandas que um comando devolve; **iniciar** abre uma worktree e uma sessão par
 sessão o prompt de cada etapa, em ordem. A sessão encerra a etapa gravando `concluido` no arquivo `.esteira` da
 worktree; sem isso, o card fica marcado como aguardando você. Arrastar o card entre colunas força a etapa.
 
-## Configuração
+## Instalar
 
-`config.json` no diretório de dados da extensão (`~/.config/lich/extension-data/esteira/`):
+Requisitos: lich 0.95 ou mais novo, Go (a versão do `go.mod`) e, para a fonte do YouTrack, `curl` e `jq`. O `gh`
+logado é opcional: mostra o PR dos cards no fim da esteira.
+
+```sh
+git clone https://github.com/victoroliveira13/esteiradev.git ~/dev/esteira
+cd ~/dev/esteira
+go build -o esteira .
+lich extension check .          # confere a pasta como uma instalação conferiria
+mkdir -p ~/.config/lich/extensions
+ln -s "$PWD" ~/.config/lich/extensions/esteira
+```
+
+Reinicie o lich. A Esteira aparece como uma superfície nova (ícone de kanban); sem `config.json` ela diz onde
+criá-lo.
+
+Para atualizar: `git pull`, `go build -o esteira .` e reinicie o lich (ou encerre o processo `esteira`, que o lich
+sobe de novo).
+
+## Configurar
+
+`config.json` no diretório de dados da extensão (`~/.config/lich/extension-data/esteira/`). Exemplo com o YouTrack:
 
 ```json
 {
   "esteiras": [
     {
       "projeto": "meu-projeto",
-      "fonte": "comando que imprime [{\"id\": \"X-1\", \"titulo\": \"...\"}]",
+      "fonte": "~/dev/esteira/exemplos/youtrack.sh https://youtrack.exemplo.com 'project: ABC State: Open has: -Assignee' Sprint Type",
+      "grupos": "~/dev/esteira/exemplos/youtrack-sprints.sh https://youtrack.exemplo.com 145-36",
+      "detalhe": "~/dev/esteira/exemplos/youtrack-detalhe.sh https://youtrack.exemplo.com",
+      "encerrados": "~/dev/esteira/exemplos/youtrack-encerrados.sh https://youtrack.exemplo.com State Done",
+      "origem": "YouTrack",
       "worktree": "feat/{id}",
       "etapas": [
-        { "nome": "Planejar", "limite": 1, "prompt": "Planeje o card {id} ({titulo}) ..." },
-        { "nome": "Desenvolver", "prompt": "..." }
+        { "papel": "Planejador", "prompt": "Planeje o card {id} ({titulo}) ..." },
+        { "papel": "Desenvolvedor", "prompt": "..." },
+        { "papel": "QA", "limite": 1, "revisao": true, "prompt": "..." }
       ]
     }
   ]
@@ -26,20 +51,33 @@ worktree; sem isso, o card fica marcado como aguardando você. Arrastar o card e
 ```
 
 - `projeto`: nome do projeto no lich.
-- `fonte`: roda em `sh -c`; `exemplos/youtrack.sh` lê uma busca do YouTrack com `YOUTRACK_TOKEN`.
-- `grupos` (opcional): comando que imprime `[{"nome", "periodo"}]`, as opções do menu de grupos da lateral na ordem
-  dada; `exemplos/youtrack-sprints.sh` lista as sprints não arquivadas de um board. Sem ele, o menu mostra os grupos das
-  demandas.
+- `fonte`: roda em `sh -c` e imprime `[{"id", "titulo", "grupo", "destaque", "pai"}]`. `exemplos/youtrack.sh` lê uma
+  busca do YouTrack: `grupo` é o campo dado (a sprint), `destaque` marca os bugs, que passam na frente da fila de cada
+  etapa, e `pai` é o EPIC (link Subtask do mesmo projeto), que agrupa os filhos na lateral.
+- `grupos` (opcional): imprime `[{"nome", "periodo"}]`, as opções do menu de grupos da lateral na ordem dada. Sem ele,
+  o menu mostra os grupos das demandas.
+- `detalhe` (opcional): mostra o card na tela da Esteira; `origem` nomeia o botão que abre a demanda na fonte.
+- `encerrados` (opcional): recebe os ids do quadro e imprime os concluídos na fonte, para o botão que tira esses cards
+  da esteira.
 - `worktree` e `prompt` aceitam `{id}` e `{titulo}`.
+- `papel`: o agente da etapa. As instruções e a memória dele ficam em `papeis/<papel>/` no mesmo diretório e se editam
+  pelo lápis no cabeçalho da coluna.
 - `limite`: quantos cards a etapa roda ao mesmo tempo; os demais esperam a vez. Sem limite, `0`.
+- `revisao`: a etapa só conclui depois que você aprova o rascunho dela no quadro. `liberar`: a etapa só começa quando
+  você libera o card (para o que age fora da máquina: commit, push, PR).
+- `tratarRevisao` e `ghUsuario` (opcionais): o papel que recebe as threads abertas do PR, e a conta do `gh` a usar.
 
-O estado dos cards fica em `state.json`, no mesmo diretório.
+Os scripts do YouTrack leem o token de `YOUTRACK_TOKEN`, que precisa estar no ambiente em que o lich roda.
+
+O estado dos cards fica em `state.json`, os arquivados em `arquivados.json` e os ocultos em `ocultos.json`, no mesmo
+diretório.
 
 ## Desenvolver
 
 ```sh
+go vet ./... && go test ./...
 go build -o esteira .
-ln -s "$PWD" ~/.config/lich/extensions/esteira
 ```
 
-Reinicie o lich depois de cada build.
+Depois de cada build, reinicie o lich ou encerre o processo `esteira`. `./release.sh vX.Y.Z` monta os pacotes de
+release em `dist/`; um tag `v*` publica pelo GitHub Actions.
