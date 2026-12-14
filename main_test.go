@@ -479,3 +479,18 @@ func TestBugPassaNaFrenteNaFilaDaEtapa(t *testing.T) {
 		t.Fatalf("ordem %s", got)
 	}
 }
+
+func TestRevisaoDoPRNoCardConcluidoEsperaVoce(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	a := &app{cat: cat, lang: i18n.FromEnv(), cfg: config{Esteiras: []esteira{{Projeto: "p", Etapas: []etapa{{Papel: "Dev"}}}}}}
+	feito := &cartao{Projeto: "p", ID: "A-1", Etapa: 1}
+	revisar := &cartao{Projeto: "p", ID: "A-2", Etapa: 1, threads: []threadPR{{Geral: true}}}
+	a.cartoes = []*cartao{feito, revisar}
+
+	if es := a.esperas(); len(es) != 1 || es[0] != revisar {
+		t.Fatalf("esperas %v", es)
+	}
+	if a.corDoCard(revisar, true) != corBug {
+		t.Fatal("card concluído com revisão aberta deve ficar vermelho")
+	}
+}

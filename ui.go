@@ -530,10 +530,10 @@ func (a *app) card(c *cartao, concluida bool) extension.Node {
 // to handle, amber when it waits on you, blue while it runs, none otherwise.
 func (a *app) corDoCard(c *cartao, concluida bool) string {
 	switch {
-	case concluida:
-		return ""
 	case len(c.threads) > 0:
 		return corBug
+	case concluida:
+		return ""
 	case c.Revisao != "", c.Pendente && c.Aguardando:
 		return corAguardando
 	case c.Pendente:
@@ -549,6 +549,8 @@ func (a *app) corDoCard(c *cartao, concluida bool) string {
 // situacao is the card's mark and one line saying where it stands.
 func (a *app) situacao(c *cartao, concluida bool) (extension.Node, string) {
 	switch {
+	case len(c.threads) > 0:
+		return extension.StatusDot.New(extension.ColorProps{Color: corBug}), a.t("reviewPR.button", i18n.Args{"count": len(c.threads)})
 	case concluida:
 		return extension.StatusDot.New(extension.ColorProps{Color: corConcluida}), a.t("card.done")
 	case c.Pendente && c.Aguardando:
@@ -649,7 +651,8 @@ func (a *app) precisaLiberar(c *cartao) bool {
 }
 
 // esperas are the cards of the shown flow that wait on you, in column order;
-// the Concluído column waits on nobody.
+// the Concluído column waits on nobody but for a pull request review to
+// handle.
 func (a *app) esperas() []*cartao {
 	e := a.esteira()
 	if e == nil {
@@ -661,6 +664,11 @@ func (a *app) esperas() []*cartao {
 			if a.espera(c) != nil {
 				fila = append(fila, c)
 			}
+		}
+	}
+	for _, c := range daColuna(a.cartoes, e.Projeto, len(e.Etapas)) {
+		if len(c.threads) > 0 {
+			fila = append(fila, c)
 		}
 	}
 	return fila
