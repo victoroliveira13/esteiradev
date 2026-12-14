@@ -661,11 +661,28 @@ func (a *app) entrar(ctx context.Context, c *cartao, i int) {
 	c.Aprovado, c.Liberado, c.parado = false, false, false
 	if i >= len(e.Etapas) {
 		c.Pendente, c.ExecutorID = false, ""
+		a.estacionar(ctx, *c)
 		return
 	}
 	if temVaga(a.cartoes, e, i) {
 		a.despachar(ctx, c, e)
 	}
+}
+
+// estacionar closes the sessions of a card that went through every stage,
+// its worktree kept, off the message loop: a session opened on that branch
+// again goes on with its conversation.
+func (a *app) estacionar(ctx context.Context, c cartao) {
+	go func() {
+		sessoes, err := a.conn.Sessions(ctx)
+		if err != nil {
+			log.Printf("estacionar %s: %v", c.ID, err)
+			return
+		}
+		if _, motivo := fecharSessoes(ctx, &c, sessoes, "keep"); motivo != "" {
+			log.Printf("estacionar %s: %s", c.ID, motivo)
+		}
+	}()
 }
 
 func temVaga(cartoes []*cartao, e *esteira, i int) bool {
