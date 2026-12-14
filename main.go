@@ -160,6 +160,9 @@ type cartao struct {
 	// abrindo is set while lich opens the stage's session, off the message
 	// loop: the board keeps answering meanwhile.
 	abrindo bool
+	// parado is a session that stopped without writing why: by the stage's
+	// contract it is not on the person, so it waits on background work.
+	parado  bool
 	detalhe string
 	diff    extension.GitStatusResult
 	pr      *extension.PullRequest
@@ -575,7 +578,7 @@ func (a *app) atualizar(ctx context.Context) {
 		}
 		// A stage that ended while the extension was down or restarting sent
 		// its "done" to no one: the card would sit there starting forever.
-		if ok && s.State == "done" && !c.Pendente && !c.Aguardando && !c.ocupada {
+		if ok && s.State == "done" && !c.Pendente && !c.Aguardando && !c.ocupada && !c.parado {
 			a.onStatus(ctx, extension.SessionStatusData{ID: s.ID, State: s.State, Detail: s.Detail})
 		}
 	}
@@ -653,7 +656,7 @@ func (a *app) entrar(ctx context.Context, c *cartao, i int) {
 		c.Volta = 0
 	}
 	c.Etapa, c.Entrada, c.Pendente, c.Aguardando, c.Motivo, c.Revisao = i, time.Now(), true, false, "", ""
-	c.Aprovado, c.Liberado = false, false
+	c.Aprovado, c.Liberado, c.parado = false, false, false
 	if i >= len(e.Etapas) {
 		c.Pendente, c.ExecutorID = false, ""
 		return
@@ -850,7 +853,7 @@ func (a *app) onStatus(ctx context.Context, st extension.SessionStatusData) bool
 		if c.Aguardando && c.Motivo != "" && lerStatus(c.Path) == c.Motivo {
 			os.Remove(filepath.Join(c.Path, statusFile))
 		}
-		c.Aguardando, c.Motivo = false, ""
+		c.Aguardando, c.Motivo, c.parado = false, "", false
 	case "waiting":
 		c.Aguardando, c.Motivo = true, st.Reason
 	case "done":
@@ -880,10 +883,12 @@ func (a *app) onStatus(ctx context.Context, st extension.SessionStatusData) bool
 				break
 			}
 		}
-		c.Aguardando, c.Motivo = true, linha
-		if c.Aguardando {
-			a.conn.Notify(ctx, c.ID, c.Motivo)
+		if linha == "" {
+			c.parado = true
+			break
 		}
+		c.Aguardando, c.Motivo = true, linha
+		a.conn.Notify(ctx, c.ID, c.Motivo)
 	}
 	return true
 }

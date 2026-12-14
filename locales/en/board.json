@@ -32,6 +32,7 @@
     "queued": "Waiting for room in this stage",
     "yourTurn": "Waiting on you",
     "working": "Working",
+    "idle": "Stopped without a reason written: background work",
     "starting": "Starting",
     "parked": "Session closed: click the terminal to run this stage again",
     "noRole": "The agent {role} has no instructions: edit it in the column header",

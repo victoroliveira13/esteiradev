@@ -32,6 +32,7 @@
     "queued": "Esperando vaga nesta etapa",
     "yourTurn": "Aguarda você",
     "working": "Trabalhando",
+    "idle": "Parado sem motivo gravado: segundo plano",
     "starting": "Iniciando",
     "parked": "Sessão fechada: clique no terminal para refazer a etapa",
     "noRole": "O agente {role} não tem instruções: edite no cabeçalho da coluna",
