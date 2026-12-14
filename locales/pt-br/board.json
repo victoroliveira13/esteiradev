@@ -15,7 +15,15 @@
       "one": "{count} sprint oculta",
       "other": "{count} sprints ocultas"
     },
+    "archived": "Arquivados",
+    "unshelve": "Voltar para a esteira",
     "bugs": "Bugs"
+  },
+  "taken": {
+    "title": "{id} não está mais livre",
+    "description": "No {source}, a demanda ganhou um atribuído ou saiu do TO DO: o planejamento não pode continuar.",
+    "keep": "Manter arquivado",
+    "remove": "Remover worktree"
   },
   "card": {
     "open": "Abrir sessão",
@@ -27,6 +35,7 @@
     "starting": "Iniciando",
     "parked": "Sessão fechada: clique no terminal para refazer a etapa",
     "noRole": "O agente {role} não tem instruções: edite no cabeçalho da coluna",
+    "shelve": "Arquivar (mantém a worktree)",
     "remove": "Tirar da esteira (apaga a worktree)",
     "subagent": "Esperando o subagente {label}"
   },

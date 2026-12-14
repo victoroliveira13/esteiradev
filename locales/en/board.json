@@ -15,7 +15,15 @@
       "one": "{count} hidden sprint",
       "other": "{count} hidden sprints"
     },
+    "archived": "Archived",
+    "unshelve": "Back to the board",
     "bugs": "Bugs"
+  },
+  "taken": {
+    "title": "{id} is no longer free",
+    "description": "In {source}, the demand got an assignee or left TO DO: planning cannot go on.",
+    "keep": "Keep archived",
+    "remove": "Remove worktree"
   },
   "card": {
     "open": "Open session",
@@ -27,6 +35,7 @@
     "starting": "Starting",
     "parked": "Session closed: click the terminal to run this stage again",
     "noRole": "The agent {role} has no instructions: edit it in the column header",
+    "shelve": "Archive (keeps the worktree)",
     "remove": "Remove from the flow (deletes the worktree)",
     "subagent": "Waiting on the subagent {label}"
   },

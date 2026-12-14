@@ -32,6 +32,10 @@ const (
 	onRelease                              = "release:"
 	onFocus                                = "focus:"
 	onArchive                              = "archive:"
+	onShelve                               = "shelve:"
+	onUnshelve                             = "unshelve:"
+	onTakenRemove        extension.Handler = "takenRemove"
+	onTakenClose         extension.Handler = "takenClose"
 	onProject                              = "project:"
 	onFilter             extension.Handler = "filter"
 	onGroup                                = "group:"
@@ -162,8 +166,14 @@ type app struct {
 	cfg     config
 	ativa   int
 	cartoes []*cartao
-	fila    []item
-	grupos  []grupo
+	// arquivados are the cards taken off the board with their stage,
+	// sessions and worktree kept, to pick up again later.
+	arquivados []*cartao
+	// tomado is the archived card the source stopped listing when the person
+	// tried to bring it back: someone took it or it left the queue.
+	tomado *cartao
+	fila   []item
+	grupos []grupo
 	// ocultos are the demands the person took off the sidebar, by projeto|id.
 	ocultos          map[string]bool
 	verOcultos       bool
@@ -195,6 +205,7 @@ func main() {
 	a.carregarEstado()
 	a.carregarFila()
 	a.carregarOcultos()
+	a.carregarArquivados()
 	ctx := context.Background()
 	if err := a.conn.Subscribe(ctx, extension.SessionStatus.Name); err != nil {
 		log.Printf("subscribe: %v", err)
@@ -352,6 +363,136 @@ func (a *app) onEvent(ctx context.Context, e extension.EventData) {
 			break
 		}
 		a.remover(ctx, c)
+	case strings.HasPrefix(h, onShelve):
+		if c := a.cartao(strings.TrimPrefix(h, onShelve)); c != nil {
+			sessoes, err := a.conn.Sessions(ctx)
+			if err != nil {
+				a.erro = err.Error()
+				break
+			}
+			a.arquivar(ctx, c, sessoes)
+		}
+	case strings.HasPrefix(h, onUnshelve):
+		a.voltarArquivado(ctx, strings.TrimPrefix(h, onUnshelve))
+	case e.Handler == onTakenClose:
+		a.tomado = nil
+	case e.Handler == onTakenRemove:
+		a.descartarTomado(ctx)
+	}
+}
+
+// arquivar takes the card off the board into the sidebar's archived ones,
+// keeping its stage and worktree for when the person picks it up again. Its
+// sessions close with the checkout kept, which parks them in lich: a session
+// opened on that branch again goes on with the conversation.
+func (a *app) arquivar(ctx context.Context, c *cartao, sessoes []extension.Session) {
+	if _, motivo := fecharSessoes(ctx, c, sessoes, "keep"); motivo != "" {
+		a.erro = fmt.Sprintf("%s: %s", c.ID, motivo)
+	}
+	a.remover(ctx, c)
+	a.arquivados = append(a.arquivados, c)
+	a.salvarArquivados()
+}
+
+// voltarArquivado asks the source again before an archived card goes back on
+// the board: one it no longer lists was taken by someone or left the queue,
+// and the person decides about its worktree instead.
+func (a *app) voltarArquivado(ctx context.Context, key string) {
+	var c *cartao
+	for _, x := range a.arquivados {
+		if x.key() == key {
+			c = x
+		}
+	}
+	if c == nil {
+		return
+	}
+	e := a.esteiraDe(c.Projeto)
+	if e == nil {
+		return
+	}
+	go func() {
+		fila, err := rodarJSON[item](ctx, e.Fonte)
+		a.prontos <- func() {
+			if err != nil {
+				a.erro = fmt.Sprintf("%s: %v", e.Projeto, err)
+				return
+			}
+			for _, it := range fila {
+				if it.ID == c.ID {
+					a.desarquivar(ctx, key)
+					a.salvarEstado()
+					return
+				}
+			}
+			a.tomado = c
+		}
+	}()
+}
+
+// descartarTomado deletes the taken card's worktree and drops it from the
+// archived ones, unless that would lose work.
+func (a *app) descartarTomado(ctx context.Context) {
+	c := a.tomado
+	if c == nil {
+		return
+	}
+	sessoes, err := a.conn.Sessions(ctx)
+	if err != nil {
+		a.erro = err.Error()
+		return
+	}
+	if motivo := a.apagarWorktree(ctx, c, sessoes); motivo != "" {
+		a.erro = fmt.Sprintf("%s: %s", c.ID, motivo)
+		return
+	}
+	for i, x := range a.arquivados {
+		if x == c {
+			a.arquivados = append(a.arquivados[:i], a.arquivados[i+1:]...)
+			break
+		}
+	}
+	a.salvarArquivados()
+	a.tomado = nil
+}
+
+// desarquivar puts an archived card back on the board in the stage it left,
+// where it goes on in that stage's session or waits its turn.
+func (a *app) desarquivar(ctx context.Context, key string) {
+	for i, c := range a.arquivados {
+		if c.key() == key {
+			a.arquivados = append(a.arquivados[:i], a.arquivados[i+1:]...)
+			a.salvarArquivados()
+			a.cartoes = append(a.cartoes, c)
+			a.entrar(ctx, c, c.Etapa)
+			return
+		}
+	}
+}
+
+func (a *app) arquivado(key string) bool {
+	for _, c := range a.arquivados {
+		if c.key() == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) carregarArquivados() {
+	raw, err := os.ReadFile(filepath.Join(a.dataDir, "arquivados.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &a.arquivados)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		log.Printf("arquivados: %v", err)
+	}
+}
+
+func (a *app) salvarArquivados() {
+	raw, _ := json.MarshalIndent(a.arquivados, "", "  ")
+	if err := os.WriteFile(filepath.Join(a.dataDir, "arquivados.json"), raw, 0o600); err != nil {
+		log.Printf("arquivados: %v", err)
 	}
 }
 
@@ -395,6 +536,7 @@ func (a *app) atualizar(ctx context.Context) {
 		vivas[s.ID] = s
 	}
 	a.cartoes = semWorktreeApagada(a.cartoes)
+	a.arquivados = semWorktreeApagada(a.arquivados)
 	for _, c := range a.cartoes {
 		s, ok := vivas[c.ExecutorID]
 		c.viva = ok

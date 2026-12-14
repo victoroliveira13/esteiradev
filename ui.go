@@ -39,6 +39,9 @@ func (a *app) tela() extension.Node {
 	if a.edicao != nil {
 		filhos = append(filhos, a.dialogoEtapa())
 	}
+	if a.tomado != nil {
+		filhos = append(filhos, a.dialogoTomado())
+	}
 	return extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Grow: 1}, filhos...)
 }
 
@@ -75,7 +78,7 @@ func (a *app) lateral() extension.Node {
 	nOcultos := 0
 	e := a.esteira()
 	for _, it := range a.fila {
-		if e == nil || a.cartao(e.Projeto+"|"+it.ID) != nil {
+		if e == nil || a.cartao(e.Projeto+"|"+it.ID) != nil || a.arquivado(e.Projeto+"|"+it.ID) {
 			continue
 		}
 		oculto := a.ocultos[e.Projeto+"|"+it.ID]
@@ -126,6 +129,9 @@ func (a *app) lateral() extension.Node {
 		if len(demais) > 0 {
 			lista = append(append(lista, secaoLateral(rotulo, len(demais), "")), demais...)
 		}
+	}
+	if arq := a.listaArquivados(); len(arq) > 0 {
+		lista = append(append(lista, secaoLateral(a.t("sidebar.archived"), len(arq), "")), arq...)
 	}
 	cabecalho := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 16, Height: 48, Align: extension.AlignCenter},
 		extension.Label.New(extension.LabelProps{Text: a.t("sidebar.title"), Weight: extension.FontSemibold}),
@@ -236,6 +242,55 @@ func (a *app) itemFila(it item) extension.Node {
 		{Kind: extension.MenuSeparator},
 		ocultar,
 	}}, linha).WithKey(it.ID)
+}
+
+// listaArquivados is the active flow's archived cards, in every group: they
+// left the source's queue for the person to settle before going on.
+func (a *app) listaArquivados() []extension.Node {
+	e := a.esteira()
+	if e == nil {
+		return nil
+	}
+	f := strings.ToLower(a.filtro)
+	var linhas []extension.Node
+	for _, c := range a.arquivados {
+		if c.Projeto != e.Projeto || (f != "" && !strings.Contains(strings.ToLower(c.ID+" "+c.Titulo), f)) {
+			continue
+		}
+		texto := extension.Box.New(extension.BoxProps{Grow: 1},
+			extension.PopoverRow.New(extension.PopoverRowProps{OnPress: extension.Handler(onCardOpen + c.ID)},
+				extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, Align: extension.AlignCenter},
+					extension.Glyph.New(extension.GlyphProps{Name: "archive", Size: 12, Color: corApagada}),
+					extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: c.Titulo, Size: 13, MaxLines: 1})),
+					extension.Label.New(extension.LabelProps{Text: c.ID, Mono: true, Size: 11, Color: corApagada}),
+				)))
+		voltar := extension.Handler(onUnshelve + c.key())
+		linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, texto,
+			extension.IconAction.New(extension.IconActionProps{Icon: "archive-restore", Label: a.t("sidebar.unshelve"), OnPress: voltar}))
+		linhas = append(linhas, extension.ContextMenu.New(extension.ContextMenuProps{Entries: []extension.MenuEntry{
+			{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + c.ID)},
+			{Label: a.t("sidebar.unshelve"), Icon: "archive-restore", OnSelect: voltar},
+		}}, linha).WithKey("arquivado:"+c.ID))
+	}
+	return linhas
+}
+
+// dialogoTomado tells the person an archived card can't go on and offers to
+// delete its worktree.
+func (a *app) dialogoTomado() extension.Node {
+	c := a.tomado
+	origem := ""
+	if e := a.esteiraDe(c.Projeto); e != nil {
+		origem = e.Origem
+	}
+	return extension.Dialog.New(extension.DialogProps{
+		Open: true, Title: a.t("taken.title", i18n.Args{"id": c.ID}), Description: a.t("taken.description", i18n.Args{"source": origem}),
+		MaxWidth: 520, OnClose: onTakenClose,
+		Actions: []extension.Node{
+			extension.Button.New(extension.ButtonProps{Text: a.t("taken.keep"), Variant: extension.VariantGhost, OnPress: onTakenClose}),
+			extension.Button.New(extension.ButtonProps{Text: a.t("taken.remove"), Variant: extension.VariantDestructive, OnPress: onTakenRemove}),
+		},
+	}, extension.Box.New(extension.BoxProps{Gap: 8}, a.avisoErro(), extension.Label.New(extension.LabelProps{Text: c.Titulo, Size: 13})))
 }
 
 // secaoLateral heads a block of the sidebar with its name and count.
@@ -372,6 +427,7 @@ func (a *app) card(c *cartao, concluida bool) extension.Node {
 	}
 	entradas = append(entradas,
 		extension.MenuEntry{Kind: extension.MenuSeparator},
+		extension.MenuEntry{Label: a.t("card.shelve"), Icon: "archive", OnSelect: extension.Handler(onShelve + c.key())},
 		extension.MenuEntry{Label: a.t("card.remove"), Icon: "trash-2", Variant: extension.VariantDestructive, OnSelect: extension.Handler(onArchive + c.key())})
 	return extension.ContextMenu.New(extension.ContextMenuProps{Entries: entradas}, corpo).WithKey(c.key())
 }

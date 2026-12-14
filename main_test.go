@@ -356,3 +356,54 @@ func TestPedidoRevisaoIncluiRevisaoSemThread(t *testing.T) {
 		}
 	}
 }
+
+func TestArquivarGuardaOCardEDesarquivarVoltaParaAEtapa(t *testing.T) {
+	wt := t.TempDir()
+	// Limite 1 with another card running keeps the one coming back queued,
+	// so the test needs no session.
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p", Etapas: []etapa{{}, {Limite: 1}}}}}}
+	c := &cartao{Projeto: "p", ID: "ABC-1", Etapa: 1, Path: wt, Sessoes: map[int]string{1: "s1"}}
+	a.cartoes = []*cartao{c, {Projeto: "p", ID: "ABC-2", Etapa: 1}}
+
+	a.arquivar(context.Background(), c, nil)
+
+	b := &app{dataDir: a.dataDir, cfg: a.cfg, cartoes: a.cartoes}
+	b.carregarArquivados()
+	if len(b.cartoes) != 1 || !b.arquivado("p|ABC-1") {
+		t.Fatalf("cartoes %v arquivados %v", b.cartoes, b.arquivados)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("worktree: %v", err)
+	}
+
+	b.desarquivar(context.Background(), "p|ABC-1")
+
+	volta := b.cartao("p|ABC-1")
+	if volta == nil || volta.Etapa != 1 || !volta.Pendente || volta.Sessoes[1] != "s1" || b.arquivado("p|ABC-1") {
+		t.Fatalf("volta %+v arquivados %v", volta, b.arquivados)
+	}
+}
+
+func TestVoltarArquivadoSoVoltaSeAFonteAindaLista(t *testing.T) {
+	for _, tc := range []struct {
+		fonte  string
+		volta  bool
+		tomado bool
+	}{
+		{`echo '[{"id":"ABC-1"}]'`, true, false},
+		{`echo '[{"id":"ABC-9"}]'`, false, true},
+	} {
+		a := &app{dataDir: t.TempDir(), prontos: make(chan func()),
+			cfg: config{Esteiras: []esteira{{Projeto: "p", Fonte: tc.fonte, Etapas: []etapa{{Limite: 1}}}}}}
+		c := &cartao{Projeto: "p", ID: "ABC-1"}
+		a.arquivados = []*cartao{c}
+		a.cartoes = []*cartao{{Projeto: "p", ID: "ABC-2"}}
+
+		a.voltarArquivado(context.Background(), "p|ABC-1")
+		(<-a.prontos)()
+
+		if (a.cartao("p|ABC-1") != nil) != tc.volta || (a.tomado == c) != tc.tomado || a.arquivado("p|ABC-1") == tc.volta {
+			t.Fatalf("%s: cartoes %v tomado %v arquivados %v", tc.fonte, a.cartoes, a.tomado, a.arquivados)
+		}
+	}
+}

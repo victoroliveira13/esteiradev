@@ -91,24 +91,11 @@ func (a *app) apagarWorktree(ctx context.Context, c *cartao, sessoes []extension
 	if err != nil {
 		return err.Error()
 	}
-	// lich removes the worktree with the last of its sessions; closing them
-	// through its CLI keeps the window in step with the disk.
-	var abertas []string
-	for _, s := range sessoes {
-		if s.Project == c.Projeto && s.Path == c.Path {
-			abertas = append(abertas, s.ID)
-		}
+	fechadas, motivo := fecharSessoes(ctx, c, sessoes, "remove")
+	if motivo != "" {
+		return motivo
 	}
-	for i, id := range abertas {
-		args := []string{"close", "--project", c.Projeto}
-		if i == len(abertas)-1 {
-			args = append(args, "--worktree", "remove")
-		}
-		if out, err := exec.CommandContext(ctx, "lich", append(args, id)...).CombinedOutput(); err != nil {
-			return strings.TrimSpace(string(out))
-		}
-	}
-	if len(abertas) == 0 {
+	if fechadas == 0 {
 		if out, err := exec.CommandContext(ctx, "git", "--git-dir", comum, "worktree", "remove", c.Path).CombinedOutput(); err != nil {
 			return strings.TrimSpace(string(out))
 		}
@@ -121,6 +108,29 @@ func (a *app) apagarWorktree(ctx context.Context, c *cartao, sessoes []extension
 		}
 	}
 	return ""
+}
+
+// fecharSessoes closes the card's sessions through lich's CLI, which keeps
+// the window in step with the disk; worktree, keep or remove, is what lich
+// does with the checkout as the last one closes. It returns how many it
+// closed, or why it stopped.
+func fecharSessoes(ctx context.Context, c *cartao, sessoes []extension.Session, worktree string) (int, string) {
+	var abertas []string
+	for _, s := range sessoes {
+		if s.Project == c.Projeto && s.Path == c.Path {
+			abertas = append(abertas, s.ID)
+		}
+	}
+	for i, id := range abertas {
+		args := []string{"close", "--project", c.Projeto}
+		if i == len(abertas)-1 {
+			args = append(args, "--worktree", worktree)
+		}
+		if out, err := exec.CommandContext(ctx, "lich", append(args, id)...).CombinedOutput(); err != nil {
+			return i, strings.TrimSpace(string(out))
+		}
+	}
+	return len(abertas), ""
 }
 
 func shellQuote(s string) string {
