@@ -127,7 +127,9 @@ type cartao struct {
 	Projeto string `json:"projeto"`
 	ID      string `json:"id"`
 	Titulo  string `json:"titulo"`
-	Etapa   int    `json:"etapa"`
+	// Destaque is a bug: it goes ahead of the queue in every stage.
+	Destaque bool `json:"destaque,omitempty"`
+	Etapa    int  `json:"etapa"`
 	// Revisao is the draft the stage left for the person to approve, set
 	// while the card waits on that.
 	Revisao string `json:"revisao,omitempty"`
@@ -610,7 +612,7 @@ func (a *app) iniciar(ctx context.Context, id string) {
 	c := &cartao{Projeto: e.Projeto, ID: id}
 	for _, it := range a.fila {
 		if it.ID == id {
-			c.Titulo = it.Titulo
+			c.Titulo, c.Destaque = it.Titulo, it.Destaque
 		}
 	}
 	a.cartoes = append(a.cartoes, c)
@@ -820,7 +822,7 @@ func (a *app) liberar(ctx context.Context, projeto string, i int) {
 			espera = append(espera, c)
 		}
 	}
-	sort.Slice(espera, func(x, y int) bool { return espera[x].Entrada.Before(espera[y].Entrada) })
+	sort.Slice(espera, func(x, y int) bool { return naFrente(espera[x], espera[y]) })
 	for _, c := range espera {
 		if !temVaga(a.cartoes, e, i) {
 			return
@@ -1081,9 +1083,17 @@ func daColuna(cartoes []*cartao, projeto string, etapa int) []*cartao {
 		if coluna[i].Pendente != coluna[j].Pendente {
 			return !coluna[i].Pendente
 		}
-		return coluna[i].Entrada.Before(coluna[j].Entrada)
+		return naFrente(coluna[i], coluna[j])
 	})
 	return coluna
+}
+
+// naFrente is the queue's order: bugs first, then by arrival.
+func naFrente(x, y *cartao) bool {
+	if x.Destaque != y.Destaque {
+		return x.Destaque
+	}
+	return x.Entrada.Before(y.Entrada)
 }
 
 // reordenar puts the waiting cards of a column in the order the person

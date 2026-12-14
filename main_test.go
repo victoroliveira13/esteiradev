@@ -463,3 +463,19 @@ func TestRetomarSessaoApagaOMotivoAntigoDoStatus(t *testing.T) {
 		t.Fatalf("aguardando %v status %q", c.Aguardando, lerStatus(wt))
 	}
 }
+
+func TestBugPassaNaFrenteNaFilaDaEtapa(t *testing.T) {
+	agora := time.Now()
+	cartoes := []*cartao{
+		{Projeto: "p", ID: "A-1", Etapa: 2, Pendente: true, Entrada: agora},
+		{Projeto: "p", ID: "BUG-1", Etapa: 2, Pendente: true, Entrada: agora.Add(time.Minute), Destaque: true},
+		{Projeto: "p", ID: "A-2", Etapa: 2, Entrada: agora.Add(time.Hour)},
+	}
+	var ids []string
+	for _, c := range daColuna(cartoes, "p", 2) {
+		ids = append(ids, c.ID)
+	}
+	if got := strings.Join(ids, ","); got != "A-2,BUG-1,A-1" {
+		t.Fatalf("ordem %s", got)
+	}
+}
