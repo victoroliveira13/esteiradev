@@ -555,6 +555,8 @@ func (a *app) situacao(c *cartao, concluida bool) (extension.Node, string) {
 		return extension.StatusDot.New(extension.ColorProps{Color: corAguardando}), c.Motivo
 	case c.Pendente:
 		return extension.HollowDot.New(extension.ColorProps{Color: corApagada}), a.t("card.queued")
+	case c.abrindo:
+		return extension.HollowDot.New(extension.ColorProps{Color: corOcupada}), a.t("card.starting")
 	case !c.viva:
 		return extension.StatusDot.New(extension.ColorProps{Color: corAguardando}), a.t("card.parked")
 	case c.Aguardando:

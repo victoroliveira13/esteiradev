@@ -157,6 +157,9 @@ type cartao struct {
 
 	ocupada bool
 	viva    bool
+	// abrindo is set while lich opens the stage's session, off the message
+	// loop: the board keeps answering meanwhile.
+	abrindo bool
 	detalhe string
 	diff    extension.GitStatusResult
 	pr      *extension.PullRequest
@@ -555,7 +558,7 @@ func (a *app) atualizar(ctx context.Context) {
 	a.arquivados = semWorktreeApagada(a.arquivados)
 	for _, c := range a.cartoes {
 		s, ok := vivas[c.ExecutorID]
-		c.viva = ok
+		c.viva = ok || c.abrindo
 		c.ocupada = ok && s.State == "busy" && !c.Pendente
 		if sub := subagenteOcupado(sessoes, c); ok && !c.ocupada && !c.Pendente && sub != nil {
 			c.ocupada, c.Aguardando, c.Motivo = true, false, ""
@@ -569,6 +572,11 @@ func (a *app) atualizar(ctx context.Context) {
 		c.detalhe = s.Detail
 		if c.Path != "" {
 			c.diff, _ = a.conn.GitStatus(ctx, c.Path)
+		}
+		// A stage that ended while the extension was down or restarting sent
+		// its "done" to no one: the card would sit there starting forever.
+		if ok && s.State == "done" && !c.Pendente && !c.Aguardando && !c.ocupada {
+			a.onStatus(ctx, extension.SessionStatusData{ID: s.ID, State: s.State, Detail: s.Detail})
 		}
 	}
 	a.buscarLento(ctx)
@@ -718,24 +726,34 @@ func (a *app) despachar(ctx context.Context, c *cartao, e *esteira) {
 	if c.Pedido != "" {
 		prompt = a.t("handoff", i18n.Args{"id": c.ID, "titulo": c.Titulo, "role": et.Papel, "home": casa}) + "\n\n" + c.Pedido
 	}
-	aberta, err := a.conn.OpenSession(ctx, extension.OpenSessionParams{
-		Project: c.Projeto, Worktree: expandir(e.Worktree, c), Provider: "claude", Prompt: prompt,
-	})
-	if err != nil {
-		c.Aguardando, c.Motivo = true, err.Error()
-		return
-	}
-	c.ExecutorID, c.Path, c.ocupada, c.Ajuste, c.Pedido = aberta.ID, aberta.Path, true, "", ""
-	if c.Sessoes == nil {
-		c.Sessoes = map[int]string{}
-	}
-	c.Sessoes[c.Etapa] = aberta.ID
-	if aberta.TaskError != "" {
-		c.Aguardando, c.Motivo = true, aberta.TaskError
-	}
-	ignorarStatusFile(ctx, c.Path)
-	c.viva = true
-	a.nomear(ctx, c)
+	// The last stage's session would otherwise stand for this one until the
+	// new one opens, and its "done" would end this stage.
+	c.ExecutorID, c.abrindo, c.viva = "", true, true
+	params := extension.OpenSessionParams{Project: c.Projeto, Worktree: expandir(e.Worktree, c), Provider: "claude", Prompt: prompt}
+	etapa := c.Etapa
+	go func() {
+		aberta, err := a.conn.OpenSession(ctx, params)
+		if err == nil {
+			ignorarStatusFile(ctx, aberta.Path)
+		}
+		a.prontos <- func() {
+			c.abrindo = false
+			if err != nil {
+				c.Aguardando, c.Motivo = true, err.Error()
+				return
+			}
+			c.ExecutorID, c.Path, c.ocupada, c.Ajuste, c.Pedido = aberta.ID, aberta.Path, true, "", ""
+			if c.Sessoes == nil {
+				c.Sessoes = map[int]string{}
+			}
+			c.Sessoes[etapa] = aberta.ID
+			if aberta.TaskError != "" {
+				c.Aguardando, c.Motivo = true, aberta.TaskError
+			}
+			a.nomear(ctx, c)
+			a.salvarEstado()
+		}
+	}()
 }
 
 func (a *app) nomeDaSessao(c *cartao) string {
@@ -761,6 +779,10 @@ func (a *app) nomear(ctx context.Context, c *cartao) {
 func (a *app) focar(ctx context.Context, c *cartao) {
 	if e := a.esteiraDe(c.Projeto); !c.viva && e != nil && c.Etapa < len(e.Etapas) {
 		a.despachar(ctx, c, e)
+	}
+	// A session still opening has no id to focus yet.
+	if c.abrindo {
+		return
 	}
 	// The extension API has no focus method; lich's own CLI does.
 	if out, err := exec.CommandContext(ctx, "lich", "focus", "--project", c.Projeto, c.ExecutorID).CombinedOutput(); err != nil {
