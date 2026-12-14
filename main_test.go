@@ -450,3 +450,16 @@ func TestOcultarEpicoLevaOsFilhos(t *testing.T) {
 		t.Fatal("ocultar o épico deve ocultar só ele e os filhos dele")
 	}
 }
+
+func TestRetomarSessaoApagaOMotivoAntigoDoStatus(t *testing.T) {
+	wt := t.TempDir()
+	os.WriteFile(filepath.Join(wt, statusFile), []byte("build bloqueado\n"), 0o644)
+	c := &cartao{Projeto: "p", ID: "ABC-1", ExecutorID: "s1", Path: wt, Aguardando: true, Motivo: "build bloqueado"}
+	a := &app{cartoes: []*cartao{c}}
+
+	a.onStatus(context.Background(), extension.SessionStatusData{ID: "s1", State: "busy"})
+
+	if c.Aguardando || lerStatus(wt) != "" {
+		t.Fatalf("aguardando %v status %q", c.Aguardando, lerStatus(wt))
+	}
+}

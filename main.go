@@ -845,6 +845,11 @@ func (a *app) onStatus(ctx context.Context, st extension.SessionStatusData) bool
 	c.ocupada, c.detalhe = st.State == "busy", st.Detail
 	switch st.State {
 	case "busy":
+		// The person answered the reason the stage stopped on: that line is
+		// stale now, and the session writes a new one when it stops again.
+		if c.Aguardando && c.Motivo != "" && lerStatus(c.Path) == c.Motivo {
+			os.Remove(filepath.Join(c.Path, statusFile))
+		}
 		c.Aguardando, c.Motivo = false, ""
 	case "waiting":
 		c.Aguardando, c.Motivo = true, st.Reason
