@@ -529,3 +529,26 @@ func TestIniciarCardArquivadoNaoDuplica(t *testing.T) {
 		t.Fatalf("cartoes %v arquivados %v", a.cartoes, a.arquivados)
 	}
 }
+
+func TestArquivadosSeguemASprintEscolhida(t *testing.T) {
+	a := &app{cfg: config{Esteiras: []esteira{{Projeto: "p"}}}}
+	a.fila = []item{{ID: "A-2", Grupo: "S2"}}
+	a.arquivados = []*cartao{
+		{Projeto: "p", ID: "A-1", Grupo: "S1"},
+		{Projeto: "p", ID: "A-2"},
+		{Projeto: "p", ID: "A-3", Grupo: "S2"},
+	}
+	ids := func(ativo string) string {
+		var s []string
+		for _, c := range a.arquivadosVisiveis(ativo) {
+			s = append(s, c.ID)
+		}
+		return strings.Join(s, ",")
+	}
+	if got := ids("S2"); got != "A-2,A-3" {
+		t.Fatalf("S2: %s", got)
+	}
+	if got := ids(todosGrupos); got != "A-1,A-2,A-3" {
+		t.Fatalf("todas: %s", got)
+	}
+}

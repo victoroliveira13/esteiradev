@@ -135,6 +135,9 @@ type cartao struct {
 	// published at the source; Respondido, that someone answered it since.
 	Perguntado time.Time `json:"perguntado,omitzero"`
 	Respondido bool      `json:"respondido,omitempty"`
+	// Grupo is the demand's group when it started, for the sidebar's filter
+	// once the source stops listing it.
+	Grupo string `json:"grupo,omitempty"`
 	// Destaque is a bug: it goes ahead of the queue in every stage.
 	Destaque bool `json:"destaque,omitempty"`
 	Etapa    int  `json:"etapa"`
@@ -630,7 +633,7 @@ func (a *app) iniciar(ctx context.Context, id string) {
 	c := &cartao{Projeto: e.Projeto, ID: id}
 	for _, it := range a.fila {
 		if it.ID == id {
-			c.Titulo, c.Destaque = it.Titulo, it.Destaque
+			c.Titulo, c.Destaque, c.Grupo = it.Titulo, it.Destaque, it.Grupo
 		}
 	}
 	a.cartoes = append(a.cartoes, c)

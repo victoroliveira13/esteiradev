@@ -134,7 +134,7 @@ func (a *app) lateral() extension.Node {
 			}
 		}
 	}
-	if arq := a.listaArquivados(); len(arq) > 0 {
+	if arq := a.listaArquivados(ativo); len(arq) > 0 {
 		lista = append(append(lista, secaoLateral(a.t("sidebar.archived"), len(arq), "")), arq...)
 	}
 	cabecalho := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, PaddingX: 16, Height: 48, Align: extension.AlignCenter},
@@ -338,19 +338,36 @@ func (a *app) acoesFila(it item) (extension.Node, []extension.MenuEntry) {
 	}
 }
 
-// listaArquivados is the active flow's archived cards, in every group: they
-// left the source's queue for the person to settle before going on.
-func (a *app) listaArquivados() []extension.Node {
+// arquivadosVisiveis is the active flow's archived cards in the group the
+// sidebar shows and matching its filter. A card's group is the source's
+// while it lists the demand, else the one it had when it started.
+func (a *app) arquivadosVisiveis(ativo string) []*cartao {
 	e := a.esteira()
 	if e == nil {
 		return nil
 	}
 	f := strings.ToLower(a.filtro)
-	var linhas []extension.Node
+	var visiveis []*cartao
 	for _, c := range a.arquivados {
-		if c.Projeto != e.Projeto || (f != "" && !strings.Contains(strings.ToLower(c.ID+" "+c.Titulo), f)) {
+		grupo := c.Grupo
+		for _, it := range a.fila {
+			if it.ID == c.ID {
+				grupo = it.Grupo
+			}
+		}
+		if c.Projeto != e.Projeto || (ativo != todosGrupos && grupo != ativo) ||
+			(f != "" && !strings.Contains(strings.ToLower(c.ID+" "+c.Titulo), f)) {
 			continue
 		}
+		visiveis = append(visiveis, c)
+	}
+	return visiveis
+}
+
+// listaArquivados draws the archived cards the sidebar shows.
+func (a *app) listaArquivados(ativo string) []extension.Node {
+	var linhas []extension.Node
+	for _, c := range a.arquivadosVisiveis(ativo) {
 		texto := extension.Box.New(extension.BoxProps{Grow: 1},
 			extension.PopoverRow.New(extension.PopoverRowProps{OnPress: extension.Handler(onCardOpen + c.ID)},
 				extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 8, Align: extension.AlignCenter},
