@@ -552,3 +552,20 @@ func TestArquivadosSeguemASprintEscolhida(t *testing.T) {
 		t.Fatalf("todas: %s", got)
 	}
 }
+
+func TestFilhoSemSprintHerdaASprintDoEpico(t *testing.T) {
+	e := &pai{ID: "E-1"}
+	fila := herdarGrupo([]item{
+		{ID: "E-1", Grupo: "S2"},
+		{ID: "A-1", Pai: e},
+		{ID: "A-2", Pai: e, Grupo: "S1"},
+		{ID: "A-3", Pai: &pai{ID: "E-9"}},
+	})
+	var got []string
+	for _, it := range fila {
+		got = append(got, it.ID+"="+it.Grupo)
+	}
+	if want := "E-1=S2,A-1=S2,A-2=S1,A-3="; strings.Join(got, ",") != want {
+		t.Fatalf("got %s", strings.Join(got, ","))
+	}
+}

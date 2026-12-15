@@ -77,7 +77,7 @@ func (a *app) lateral() extension.Node {
 	var livres, comOcultas []item
 	nOcultos := 0
 	e := a.esteira()
-	for _, it := range a.fila {
+	for _, it := range herdarGrupo(a.fila) {
 		if e == nil || a.cartao(e.Projeto+"|"+it.ID) != nil || a.arquivado(e.Projeto+"|"+it.ID) {
 			continue
 		}
@@ -219,6 +219,23 @@ func (a *app) linhaGrupo(olho *extension.Node, nome, periodo string, marcado, ap
 					extension.Box.New(extension.BoxProps{Grow: 1}, extension.Label.New(extension.LabelProps{Text: nome, Size: 13, Color: cor, MaxLines: 1})),
 					extension.Label.New(extension.LabelProps{Text: periodo, Size: 11, Color: corApagada}),
 				))))
+}
+
+// herdarGrupo gives a demand with no group its epic's, so the children of an
+// epic planned in a sprint show under it there.
+func herdarGrupo(fila []item) []item {
+	grupos := map[string]string{}
+	for _, it := range fila {
+		grupos[it.ID] = it.Grupo
+	}
+	com := make([]item, len(fila))
+	for i, it := range fila {
+		if it.Grupo == "" && it.Pai != nil {
+			it.Grupo = grupos[it.Pai.ID]
+		}
+		com[i] = it
+	}
+	return com
 }
 
 // bloco is one entry of the sidebar's queue: a demand on its own, or an epic
