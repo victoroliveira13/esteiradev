@@ -219,7 +219,9 @@ func (a *app) telaCard() extension.Node {
 			extension.IconAction.New(extension.IconActionProps{Icon: "arrow-left", Label: a.t("cardView.back"), OnPress: onCardClose}),
 			extension.Label.New(extension.LabelProps{Text: v.id, Mono: true, Size: 12, Color: corApagada}),
 			extension.Box.New(extension.BoxProps{Grow: 1},
-				extension.Label.New(extension.LabelProps{Text: titulo, Weight: extension.FontSemibold, MaxLines: 1})),
+				// One line keeps the header's height; the whole title shows on hover.
+				extension.Tooltip.New(extension.TooltipProps{Text: titulo, Side: extension.SideBottom},
+					extension.Label.New(extension.LabelProps{Text: titulo, Weight: extension.FontSemibold, MaxLines: 1}))),
 		}, acoes...)...)
 
 	var corpo []extension.Node
