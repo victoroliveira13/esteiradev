@@ -515,3 +515,17 @@ func TestPerguntaRespondidaMarcaOArquivadoEVoltaComOAviso(t *testing.T) {
 		t.Fatalf("voltou %+v", respondido)
 	}
 }
+
+func TestIniciarCardArquivadoNaoDuplica(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), prontos: make(chan func()),
+		cfg: config{Esteiras: []esteira{{Projeto: "p", Fonte: "echo '[]'", Etapas: []etapa{{}}}}}}
+	c := &cartao{Projeto: "p", ID: "A-1"}
+	a.arquivados = []*cartao{c}
+
+	a.iniciar(context.Background(), "A-1")
+	(<-a.prontos)()
+
+	if a.cartao("p|A-1") != nil || !a.arquivado("p|A-1") {
+		t.Fatalf("cartoes %v arquivados %v", a.cartoes, a.arquivados)
+	}
+}

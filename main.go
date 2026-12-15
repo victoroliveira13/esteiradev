@@ -621,6 +621,12 @@ func (a *app) iniciar(ctx context.Context, id string) {
 	if e == nil || a.cartao(e.Projeto+"|"+id) != nil {
 		return
 	}
+	// The card screen starts an archived card too: it comes back with its
+	// stage and worktree, not as a second card.
+	if a.arquivado(e.Projeto + "|" + id) {
+		a.voltarArquivado(ctx, e.Projeto+"|"+id)
+		return
+	}
 	c := &cartao{Projeto: e.Projeto, ID: id}
 	for _, it := range a.fila {
 		if it.ID == id {
