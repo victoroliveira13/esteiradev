@@ -77,6 +77,10 @@ type esteira struct {
 	// Encerrados is a command that gets the board's card ids as arguments and
 	// prints, one per line, those done at the source.
 	Encerrados string `json:"encerrados"`
+	// Respostas is a command that gets id@ms arguments, each a card archived
+	// on a question published at the source at that time, and prints, one
+	// per line, those someone else commented on since.
+	Respostas string `json:"respostas"`
 	// Detalhe is a command that gets a card id and a cache folder and prints
 	// the card for its screen (see detalheCard), images saved in the cache.
 	Detalhe string `json:"detalhe"`
@@ -127,6 +131,10 @@ type cartao struct {
 	Projeto string `json:"projeto"`
 	ID      string `json:"id"`
 	Titulo  string `json:"titulo"`
+	// Perguntado is when the stage archived the card on a question it
+	// published at the source; Respondido, that someone answered it since.
+	Perguntado time.Time `json:"perguntado,omitzero"`
+	Respondido bool      `json:"respondido,omitempty"`
 	// Destaque is a bug: it goes ahead of the queue in every stage.
 	Destaque bool `json:"destaque,omitempty"`
 	Etapa    int  `json:"etapa"`
@@ -487,6 +495,10 @@ func (a *app) desarquivar(ctx context.Context, key string) {
 		if c.key() == key {
 			a.arquivados = append(a.arquivados[:i], a.arquivados[i+1:]...)
 			a.salvarArquivados()
+			if c.Respondido {
+				c.Pedido = a.t("answered", i18n.Args{"id": c.ID, "source": a.esteiraDe(c.Projeto).Origem, "done": concluido, "file": statusFile})
+			}
+			c.Perguntado, c.Respondido = time.Time{}, false
 			a.cartoes = append(a.cartoes, c)
 			a.entrar(ctx, c, c.Etapa)
 			return
@@ -744,7 +756,7 @@ func (a *app) despachar(ctx context.Context, c *cartao, e *esteira) {
 	}
 	prompt := ajuste + a.t("handoff", i18n.Args{"id": c.ID, "titulo": c.Titulo, "role": et.Papel, "home": casa}) + "\n\n" +
 		expandir(et.Prompt, c) + "\n\n" +
-		a.t("contract", i18n.Args{"file": statusFile, "done": concluido, "review": revisar, "back": devolver})
+		a.t("contract", i18n.Args{"file": statusFile, "done": concluido, "review": revisar, "back": devolver, "asked": perguntar})
 	if c.Pedido != "" {
 		prompt = a.t("handoff", i18n.Args{"id": c.ID, "titulo": c.Titulo, "role": et.Papel, "home": casa}) + "\n\n" + c.Pedido
 	}
@@ -889,6 +901,16 @@ func (a *app) onStatus(ctx context.Context, st extension.SessionStatusData) bool
 		if motivo, ok := strings.CutPrefix(linha, devolver); ok && c.Etapa > 0 {
 			c.Ajuste = strings.TrimSpace(motivo)
 			a.mover(ctx, c, c.Etapa-1)
+			break
+		}
+		if motivo, ok := strings.CutPrefix(linha, perguntar); ok {
+			sessoes, err := a.conn.Sessions(ctx)
+			if err != nil {
+				c.Aguardando, c.Motivo = true, err.Error()
+				break
+			}
+			c.Motivo, c.Perguntado = strings.TrimSpace(motivo), time.Now()
+			a.arquivar(ctx, c, sessoes)
 			break
 		}
 		if arq, ok := arquivoRevisao(linha); ok {
@@ -1144,6 +1166,10 @@ func reordenar(cartoes []*cartao, ordem []string) {
 // is written after it.
 const devolver = "devolver"
 
+// perguntar opens a status line that says the stage published a question at
+// the source and can only go on with its answer: the card waits archived.
+const perguntar = "perguntado"
+
 // proxima is the stage a card goes to when it finishes the one it is in: the
 // one that sent it back for a fix, else the next.
 func proxima(c *cartao) int {
@@ -1201,7 +1227,24 @@ func (a *app) buscarLento(ctx context.Context) {
 			alvos = append(alvos, alvo{c.key(), c.Path})
 		}
 	}
+	var perguntas []string
+	for _, c := range a.arquivados {
+		if c.Projeto == esteira.Projeto && !c.Perguntado.IsZero() && !c.Respondido {
+			perguntas = append(perguntas, shellQuote(fmt.Sprintf("%s@%d", c.ID, c.Perguntado.UnixMilli())))
+		}
+	}
 	go func() {
+		var respondidos map[string]bool
+		if esteira.Respostas != "" && len(perguntas) > 0 {
+			out, err := exec.CommandContext(ctx, "sh", "-c", esteira.Respostas+" "+strings.Join(perguntas, " ")).Output()
+			if err != nil {
+				log.Printf("respostas: %v", err)
+			}
+			respondidos = map[string]bool{}
+			for _, id := range strings.Fields(string(out)) {
+				respondidos[id] = true
+			}
+		}
 		fila, errFila := rodarJSON[item](ctx, esteira.Fonte)
 		var grupos []grupo
 		var errGrupos error
@@ -1246,6 +1289,14 @@ func (a *app) buscarLento(ctx context.Context) {
 				if c := a.cartao(al.key); c != nil {
 					c.pr, c.threads = revisoes[i].pr, revisoes[i].threads
 				}
+			}
+			if len(respondidos) > 0 {
+				for _, c := range a.arquivados {
+					if c.Projeto == esteira.Projeto && respondidos[c.ID] {
+						c.Respondido = true
+					}
+				}
+				a.salvarArquivados()
 			}
 		}
 	}()

@@ -40,7 +40,7 @@
     "remove": "Tirar da esteira (apaga a worktree)",
     "subagent": "Esperando o subagente {label}"
   },
-  "contract": "Esta sessão cuida só desta etapa: as próximas rodam em sessões próprias, que a Esteira abre. Quando esta etapa terminar, grave a linha {done} no arquivo {file} na raiz desta worktree e pare: não comece o trabalho da etapa seguinte, mesmo que eu diga ok ou segue. Se parar para me perguntar algo ou não conseguir terminar, não grave {done}: grave uma linha dizendo o motivo. Se esta etapa pede a minha revisão antes de publicar algo, grave {review} e o nome do arquivo do rascunho em vez de {done}, e espere. Se uma etapa anterior precisar ajustar algo antes, grave {back} e o que ajustar: o card volta para lá e retorna para cá depois do ajuste.",
+  "contract": "Esta sessão cuida só desta etapa: as próximas rodam em sessões próprias, que a Esteira abre. Quando esta etapa terminar, grave a linha {done} no arquivo {file} na raiz desta worktree e pare: não comece o trabalho da etapa seguinte, mesmo que eu diga ok ou segue. Se parar para me perguntar algo ou não conseguir terminar, não grave {done}: grave uma linha dizendo o motivo. Se esta etapa pede a minha revisão antes de publicar algo, grave {review} e o nome do arquivo do rascunho em vez de {done}, e espere. Se uma etapa anterior precisar ajustar algo antes, grave {back} e o que ajustar: o card volta para lá e retorna para cá depois do ajuste. Se publicou uma pergunta no card da demanda e só dá para seguir com a resposta, grave {asked} e o resumo da pergunta: o card fica arquivado até a resposta chegar e volta para esta etapa.",
   "noConfig": "Não consegui ler {path}: {error}",
   "noFlow": "Nenhuma esteira configurada",
   "done": "Concluído",
@@ -101,6 +101,7 @@
     "approved": "Aprovado: publique o {file} exatamente como está e depois grave {done} no {status}.",
     "adjust": "Ajuste o {file} como pedido abaixo e grave {review} {file} no {status} de novo para eu revisar.\n\n{text}"
   },
+  "answered": "Chegou resposta no {source} à pergunta que esta etapa publicou no card {id}. Leia os comentários novos do card e retome de onde parou; quando a etapa terminar, grave {done} no {file}.",
   "returned": "A etapa seguinte devolveu este card para ajustar: {text}",
   "resume": "O card voltou para esta etapa. Retome de onde parou e, quando a etapa terminar, grave {done} no {file}.",
   "held": "{count} · {held} reservada",

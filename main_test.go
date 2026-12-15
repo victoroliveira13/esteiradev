@@ -494,3 +494,24 @@ func TestRevisaoDoPRNoCardConcluidoEsperaVoce(t *testing.T) {
 		t.Fatal("card concluído com revisão aberta deve ficar vermelho")
 	}
 }
+
+func TestPerguntaRespondidaMarcaOArquivadoEVoltaComOAviso(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	a := &app{dataDir: t.TempDir(), cat: cat, lang: i18n.FromEnv(), prontos: make(chan func()),
+		cfg: config{Esteiras: []esteira{{Projeto: "p", Fonte: "echo '[]'", Respostas: "echo A-1 #", Etapas: []etapa{{Limite: 1}}}}}}
+	respondido := &cartao{Projeto: "p", ID: "A-1", Perguntado: time.Now()}
+	esperando := &cartao{Projeto: "p", ID: "A-2", Perguntado: time.Now()}
+	a.arquivados = []*cartao{respondido, esperando}
+	a.cartoes = []*cartao{{Projeto: "p", ID: "A-3"}}
+
+	a.buscarLento(context.Background())
+	(<-a.prontos)()
+
+	if !respondido.Respondido || esperando.Respondido {
+		t.Fatalf("respondido %v esperando %v", respondido.Respondido, esperando.Respondido)
+	}
+	a.desarquivar(context.Background(), "p|A-1")
+	if respondido.Pedido == "" || !respondido.Perguntado.IsZero() || respondido.Respondido {
+		t.Fatalf("voltou %+v", respondido)
+	}
+}

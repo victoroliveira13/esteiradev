@@ -59,6 +59,10 @@ sobe de novo).
 - `detalhe` (opcional): mostra o card na tela da Esteira; `origem` nomeia o botão que abre a demanda na fonte.
 - `encerrados` (opcional): recebe os ids do quadro e imprime os concluídos na fonte, para o botão que tira esses cards
   da esteira.
+- `respostas` (opcional): recebe `<id>@<ms>` dos cards arquivados numa pergunta (a etapa gravou `perguntado <resumo>`
+  no `.esteira` depois de publicar a pergunta no card) e imprime os que ganharam comentário de outra pessoa desde então.
+  Na lateral, o arquivado tem uma barra vermelha enquanto espera e verde quando respondido; ao voltar para a esteira,
+  a etapa recebe o aviso para ler os comentários novos. `exemplos/youtrack-respostas.sh` faz isso no YouTrack.
 - `worktree` e `prompt` aceitam `{id}` e `{titulo}`.
 - `papel`: o agente da etapa. As instruções e a memória dele ficam em `papeis/<papel>/` no mesmo diretório e se editam
   pelo lápis no cabeçalho da coluna.

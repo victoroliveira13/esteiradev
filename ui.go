@@ -359,7 +359,17 @@ func (a *app) listaArquivados() []extension.Node {
 					extension.Label.New(extension.LabelProps{Text: c.ID, Mono: true, Size: 11, Color: corApagada}),
 				)))
 		voltar := extension.Handler(onUnshelve + c.key())
-		linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, texto,
+		// A card archived on a question to the source carries a bar: red while
+		// it waits for the answer, green once someone answered.
+		marca := extension.Box.New(extension.BoxProps{Width: 3})
+		if !c.Perguntado.IsZero() {
+			cor := corBug
+			if c.Respondido {
+				cor = corConcluida
+			}
+			marca = extension.Box.New(extension.BoxProps{Width: 3, Height: 18, Radius: 2, Background: cor})
+		}
+		linha := extension.Box.New(extension.BoxProps{Direction: extension.DirectionRow, Gap: 4, PaddingX: 4, Align: extension.AlignCenter}, marca, texto,
 			extension.IconAction.New(extension.IconActionProps{Icon: "archive-restore", Label: a.t("sidebar.unshelve"), OnPress: voltar}))
 		linhas = append(linhas, extension.ContextMenu.New(extension.ContextMenuProps{Entries: []extension.MenuEntry{
 			{Label: a.t("cardView.open"), Icon: "file-text", OnSelect: extension.Handler(onCardOpen + c.ID)},
