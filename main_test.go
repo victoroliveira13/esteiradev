@@ -569,3 +569,13 @@ func TestFilhoSemSprintHerdaASprintDoEpico(t *testing.T) {
 		t.Fatalf("got %s", strings.Join(got, ","))
 	}
 }
+
+func TestArquivadoSemSprintSegueASprintDoEpico(t *testing.T) {
+	a := &app{cfg: config{Esteiras: []esteira{{Projeto: "p"}}}}
+	e := &pai{ID: "E-1"}
+	a.fila = []item{{ID: "E-1", Grupo: "S2"}, {ID: "A-1", Pai: e}}
+	a.arquivados = []*cartao{{Projeto: "p", ID: "A-1"}}
+	if got := a.arquivadosVisiveis("S2"); len(got) != 1 {
+		t.Fatalf("arquivados em S2: %v", got)
+	}
+}

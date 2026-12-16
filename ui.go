@@ -365,9 +365,10 @@ func (a *app) arquivadosVisiveis(ativo string) []*cartao {
 	}
 	f := strings.ToLower(a.filtro)
 	var visiveis []*cartao
+	fila := herdarGrupo(a.fila)
 	for _, c := range a.arquivados {
 		grupo := c.Grupo
-		for _, it := range a.fila {
+		for _, it := range fila {
 			if it.ID == c.ID {
 				grupo = it.Grupo
 			}

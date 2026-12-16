@@ -631,7 +631,7 @@ func (a *app) iniciar(ctx context.Context, id string) {
 		return
 	}
 	c := &cartao{Projeto: e.Projeto, ID: id}
-	for _, it := range a.fila {
+	for _, it := range herdarGrupo(a.fila) {
 		if it.ID == id {
 			c.Titulo, c.Destaque, c.Grupo = it.Titulo, it.Destaque, it.Grupo
 		}
