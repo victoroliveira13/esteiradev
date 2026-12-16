@@ -632,3 +632,22 @@ func TestBranchNovaNasceDaBaseAtualizadaDoRemoto(t *testing.T) {
 		t.Fatal("branch existente mudou")
 	}
 }
+
+func TestCardQueNuncaAbriuSessaoTentaDeNovo(t *testing.T) {
+	a := &app{cfg: config{Esteiras: []esteira{{Projeto: "p", Etapas: []etapa{{}, {Liberar: true}}}}}}
+	a.cartoes = []*cartao{
+		{Projeto: "p", ID: "FALHOU", Aguardando: true, Motivo: "erro"},
+		{Projeto: "p", ID: "RODANDO", ExecutorID: "s1"},
+		{Projeto: "p", ID: "NA-FILA", Pendente: true},
+		{Projeto: "p", ID: "ABRINDO", abrindo: true},
+		{Projeto: "p", ID: "SEGURA", Etapa: 1},
+		{Projeto: "p", ID: "CONCLUIDO", Etapa: 2},
+	}
+	var got []string
+	for _, c := range a.semSessao() {
+		got = append(got, c.ID)
+	}
+	if strings.Join(got, ",") != "FALHOU" {
+		t.Fatalf("got %v", got)
+	}
+}

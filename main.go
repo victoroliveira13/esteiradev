@@ -671,6 +671,17 @@ func (a *app) prepararBranch(ctx context.Context, projeto, branch, base string) 
 	}
 	projetos, err := a.conn.Projects(ctx)
 	if err != nil {
+		// lich reads the manifest's permissions only when it starts; until
+		// then a session of the project tells where it is.
+		sessoes, errSessoes := a.conn.Sessions(ctx)
+		if errSessoes != nil {
+			return err
+		}
+		for _, s := range sessoes {
+			if s.Project == projeto && s.ProjectPath != "" {
+				return criarBranch(ctx, s.ProjectPath, branch, base)
+			}
+		}
 		return err
 	}
 	for _, p := range projetos {
@@ -694,6 +705,19 @@ func criarBranch(ctx context.Context, dir, branch, base string) error {
 		return fmt.Errorf("git branch %s: %v: %s", branch, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// semSessao is the cards whose stage session never opened, an error at
+// opening say: each refresh tries again, with no click on the card.
+func (a *app) semSessao() []*cartao {
+	var cs []*cartao
+	for _, c := range a.cartoes {
+		e := a.esteiraDe(c.Projeto)
+		if e != nil && c.Etapa < len(e.Etapas) && c.ExecutorID == "" && !c.abrindo && !c.Pendente && liberado(e, c) {
+			cs = append(cs, c)
+		}
+	}
+	return cs
 }
 
 // ignorarStatusFile keeps the status file, and the stages' notes beside it
@@ -1360,6 +1384,9 @@ func (a *app) buscarLento(ctx context.Context) {
 				a.salvarFila()
 				for _, id := range a.destaquesLivres() {
 					a.iniciar(ctx, id)
+				}
+				for _, c := range a.semSessao() {
+					a.despachar(ctx, c, a.esteiraDe(c.Projeto))
 				}
 			}
 			for i, al := range alvos {
