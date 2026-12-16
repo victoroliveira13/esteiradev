@@ -69,6 +69,8 @@ sobe de novo).
 - `limite`: quantos cards a etapa roda ao mesmo tempo; os demais esperam a vez. Sem limite, `0`.
 - `revisao`: a etapa só conclui depois que você aprova o rascunho dela no quadro. `liberar`: a etapa só começa quando
   você libera o card (para o que age fora da máquina: commit, push, PR).
+- `base` (opcional): a branch do remoto de onde nasce a worktree de um card novo, por exemplo `main`. A esteira faz `git fetch origin <base>` e cria a branch do card em `origin/<base>`; uma branch que já existe fica como está. Sem `base`, a worktree nasce da branch em que o projeto está.
+- `iniciarDestaque` (opcional, `true`/`false`): inicia sozinho, a cada atualização da fila, as demandas em destaque (os bugs, na fonte do YouTrack) que não estão no quadro, arquivadas nem ocultas. Respeita o `limite` de cada etapa.
 - `tratarRevisao` e `ghUsuario` (opcionais): o papel que recebe as threads abertas do PR, e a conta do `gh` a usar.
 
 Os scripts do YouTrack leem o token de `YOUTRACK_TOKEN`, que precisa estar no ambiente em que o lich roda.

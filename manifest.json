@@ -17,6 +17,7 @@
     "sessions:read",
     "sessions:write",
     "events:session",
-    "git:read"
+    "git:read",
+    "projects:read"
   ]
 }

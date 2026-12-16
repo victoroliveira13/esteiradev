@@ -579,3 +579,56 @@ func TestArquivadoSemSprintSegueASprintDoEpico(t *testing.T) {
 		t.Fatalf("arquivados em S2: %v", got)
 	}
 }
+
+func TestBugLivreIniciaSozinhoQuandoLigado(t *testing.T) {
+	a := &app{cfg: config{Esteiras: []esteira{{Projeto: "p", IniciarDestaque: true}}},
+		ocultos: map[string]bool{"p|B-3": true}}
+	a.fila = []item{
+		{ID: "B-1", Destaque: true}, {ID: "A-1"}, {ID: "B-2", Destaque: true},
+		{ID: "B-3", Destaque: true}, {ID: "B-4", Destaque: true},
+	}
+	a.cartoes = []*cartao{{Projeto: "p", ID: "B-2"}}
+	a.arquivados = []*cartao{{Projeto: "p", ID: "B-4"}}
+	if got := strings.Join(a.destaquesLivres(), ","); got != "B-1" {
+		t.Fatalf("ligado: %s", got)
+	}
+	a.cfg.Esteiras[0].IniciarDestaque = false
+	if got := a.destaquesLivres(); len(got) != 0 {
+		t.Fatalf("desligado: %v", got)
+	}
+}
+
+func TestBranchNovaNasceDaBaseAtualizadaDoRemoto(t *testing.T) {
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	raiz := t.TempDir()
+	remoto, local := filepath.Join(raiz, "remoto"), filepath.Join(raiz, "local")
+	git(raiz, "init", "-q", "-b", "main", remoto)
+	git(remoto, "commit", "-q", "--allow-empty", "-m", "um")
+	git(raiz, "clone", "-q", remoto, local)
+	git(local, "checkout", "-q", "-b", "feat/outra")
+	git(local, "commit", "-q", "--allow-empty", "-m", "da outra")
+	git(remoto, "commit", "-q", "--allow-empty", "-m", "dois")
+
+	if err := criarBranch(context.Background(), local, "feat/X-1", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := git(local, "rev-parse", "feat/X-1"), git(remoto, "rev-parse", "main"); got != want {
+		t.Fatalf("feat/X-1 em %s, main do remoto em %s", got, want)
+	}
+	// A branch that exists keeps its work.
+	git(local, "commit", "-q", "--allow-empty", "-m", "mais")
+	antes := git(local, "rev-parse", "feat/outra")
+	if err := criarBranch(context.Background(), local, "feat/outra", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if git(local, "rev-parse", "feat/outra") != antes {
+		t.Fatal("branch existente mudou")
+	}
+}

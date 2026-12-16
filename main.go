@@ -97,6 +97,12 @@ type esteira struct {
 	Grupos   string  `json:"grupos"`
 	Worktree string  `json:"worktree"`
 	Etapas   []etapa `json:"etapas"`
+	// IniciarDestaque starts the source's highlighted demands, the bugs in the
+	// YouTrack source, as they arrive, without the person's click.
+	IniciarDestaque bool `json:"iniciarDestaque,omitempty"`
+	// Base is the remote branch a card's new worktree starts from, fetched
+	// first; without it, lich starts it from the project's checked out branch.
+	Base string `json:"base,omitempty"`
 }
 
 type config struct {
@@ -640,6 +646,56 @@ func (a *app) iniciar(ctx context.Context, id string) {
 	a.entrar(ctx, c, 0)
 }
 
+// destaquesLivres is the highlighted demands to start on their own: none on
+// the board, archived or hidden, in a group the person didn't hide.
+func (a *app) destaquesLivres() []string {
+	e := a.esteira()
+	if e == nil || !e.IniciarDestaque {
+		return nil
+	}
+	var ids []string
+	for _, it := range herdarGrupo(a.fila) {
+		key := e.Projeto + "|" + it.ID
+		if it.Destaque && a.cartao(key) == nil && !a.arquivado(key) && !a.demandaOculta(e.Projeto, it) && !a.grupoOculto(it.Grupo) {
+			ids = append(ids, it.ID)
+		}
+	}
+	return ids
+}
+
+// prepararBranch makes a card's branch, before lich opens its worktree, from
+// the base as the remote has it now.
+func (a *app) prepararBranch(ctx context.Context, projeto, branch, base string) error {
+	if base == "" || branch == "" {
+		return nil
+	}
+	projetos, err := a.conn.Projects(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range projetos {
+		if p.Name == projeto {
+			return criarBranch(ctx, p.Path, branch, base)
+		}
+	}
+	return fmt.Errorf("projeto %s não está aberto no lich", projeto)
+}
+
+// criarBranch creates branch at origin's base, fetched now. A branch that
+// exists already is left as it is: it holds the card's work.
+func criarBranch(ctx context.Context, dir, branch, base string) error {
+	if exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil {
+		return nil
+	}
+	if out, err := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "origin", base).CombinedOutput(); err != nil {
+		return fmt.Errorf("git fetch origin %s: %v: %s", base, err, strings.TrimSpace(string(out)))
+	}
+	if out, err := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--no-track", branch, "origin/"+base).CombinedOutput(); err != nil {
+		return fmt.Errorf("git branch %s: %v: %s", branch, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // ignorarStatusFile keeps the status file, and the stages' notes beside it
 // (.esteira-plano.md), out of the demand's commits.
 func ignorarStatusFile(ctx context.Context, path string) {
@@ -773,15 +829,24 @@ func (a *app) despachar(ctx context.Context, c *cartao, e *esteira) {
 	// new one opens, and its "done" would end this stage.
 	c.ExecutorID, c.abrindo, c.viva = "", true, true
 	params := extension.OpenSessionParams{Project: c.Projeto, Worktree: expandir(e.Worktree, c), Provider: "claude", Prompt: prompt}
-	etapa := c.Etapa
+	etapa, temWorktree := c.Etapa, c.Path != ""
 	go func() {
-		aberta, err := a.conn.OpenSession(ctx, params)
+		var aberta extension.OpenedSession
+		var err error
+		// A card with a worktree already keeps its branch.
+		if !temWorktree {
+			err = a.prepararBranch(ctx, c.Projeto, params.Worktree, e.Base)
+		}
+		if err == nil {
+			aberta, err = a.conn.OpenSession(ctx, params)
+		}
 		if err == nil {
 			ignorarStatusFile(ctx, aberta.Path)
 		}
 		a.prontos <- func() {
 			c.abrindo = false
 			if err != nil {
+				log.Printf("abrir %s: %v", c.ID, err)
 				c.Aguardando, c.Motivo = true, err.Error()
 				return
 			}
@@ -1293,6 +1358,9 @@ func (a *app) buscarLento(ctx context.Context) {
 			default:
 				a.fila, a.grupos = fila, grupos
 				a.salvarFila()
+				for _, id := range a.destaquesLivres() {
+					a.iniciar(ctx, id)
+				}
 			}
 			for i, al := range alvos {
 				if c := a.cartao(al.key); c != nil {
