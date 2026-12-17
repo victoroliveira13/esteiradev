@@ -18,6 +18,8 @@ import (
 
 const onReviewPR = "reviewPR:"
 
+const onHandleBlocked = "handleBlocked:"
+
 // threadPR is an unresolved review thread of a card's pull request, or the
 // body of a review that requested changes (Geral, with no file nor line).
 type threadPR struct {
@@ -189,6 +191,30 @@ func (a *app) tratarRevisao(ctx context.Context, c *cartao) {
 		a.t("reviewPR.after", i18n.Args{"done": concluido, "file": statusFile, "role": e.Etapas[len(e.Etapas)-1].Papel})
 	origem := c.Etapa
 	c.Volta = len(e.Etapas)
+	a.entrar(ctx, c, destino)
+	a.liberar(ctx, c.Projeto, origem)
+}
+
+// tratarBloqueio takes a concluded card the source blocked back to the role
+// that handles reviews, told to read why at the source; from there it goes
+// through the stages after it again.
+func (a *app) tratarBloqueio(ctx context.Context, c *cartao) {
+	e := a.esteiraDe(c.Projeto)
+	if e == nil || !c.bloqueado {
+		return
+	}
+	destino := -1
+	for i, et := range e.Etapas {
+		if et.Papel == e.TratarRevisao {
+			destino = i
+		}
+	}
+	if destino < 0 {
+		c.Aguardando, c.Motivo = true, a.t("reviewPR.noStage", i18n.Args{"role": e.TratarRevisao})
+		return
+	}
+	c.Pedido = a.t("blocked.request", i18n.Args{"id": c.ID, "source": e.Origem, "done": concluido, "file": statusFile})
+	origem := c.Etapa
 	a.entrar(ctx, c, destino)
 	a.liberar(ctx, c.Projeto, origem)
 }

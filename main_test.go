@@ -685,3 +685,19 @@ func TestCardConcluidoBloqueadoNaFonteEsperaVoce(t *testing.T) {
 		t.Fatal("só o card bloqueado fica vermelho")
 	}
 }
+
+func TestTratarBloqueioLevaOCardAoDevComOPedido(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	a := &app{dataDir: t.TempDir(), cat: cat, lang: i18n.FromEnv(),
+		cfg: config{Esteiras: []esteira{{Projeto: "p", Origem: "YouTrack", TratarRevisao: "Dev",
+			Etapas: []etapa{{Papel: "Plano"}, {Papel: "Dev", Limite: 1}, {Papel: "QA"}}}}}}
+	ocupado := &cartao{Projeto: "p", ID: "A-9", Etapa: 1}
+	c := &cartao{Projeto: "p", ID: "A-1", Etapa: 3, bloqueado: true}
+	a.cartoes = []*cartao{ocupado, c}
+
+	a.tratarBloqueio(context.Background(), c)
+
+	if c.Etapa != 1 || c.bloqueado || !strings.Contains(c.Pedido, "YouTrack") || c.Volta != 0 {
+		t.Fatalf("%+v", c)
+	}
+}

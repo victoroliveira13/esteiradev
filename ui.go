@@ -564,6 +564,9 @@ func (a *app) card(c *cartao, concluida bool) extension.Node {
 	if len(c.threads) > 0 {
 		entradas = append(entradas, extension.MenuEntry{Label: a.t("reviewPR.handle"), Icon: "message-square-warning", OnSelect: extension.Handler(onReviewPR + c.key())})
 	}
+	if c.bloqueado {
+		entradas = append(entradas, extension.MenuEntry{Label: a.t("blocked.handle"), Icon: "message-square-warning", OnSelect: extension.Handler(onHandleBlocked + c.key())})
+	}
 	entradas = append(entradas,
 		extension.MenuEntry{Kind: extension.MenuSeparator},
 		extension.MenuEntry{Label: a.t("card.shelve"), Icon: "archive", OnSelect: extension.Handler(onShelve + c.key())},
@@ -675,7 +678,7 @@ func (a *app) espera(c *cartao) *pedido {
 	case len(c.threads) > 0:
 		return &pedido{corBug, a.t("reviewPR.button", i18n.Args{"count": len(c.threads)}), a.t("reviewPR.handle"), extension.VariantDestructive, extension.Handler(onReviewPR + c.key())}
 	case c.bloqueado:
-		return &pedido{corBug, a.t("card.blocked", i18n.Args{"source": a.origemDe(c)}), a.t("cardView.open"), extension.VariantDestructive, extension.Handler(onCardOpen + c.ID)}
+		return &pedido{corBug, a.t("card.blocked", i18n.Args{"source": a.origemDe(c)}), a.t("blocked.handle"), extension.VariantDestructive, extension.Handler(onHandleBlocked + c.key())}
 	case c.Revisao != "":
 		return &pedido{corAguardando, a.t("inbox.review"), a.t("review.open"), extension.VariantDefault, extension.Handler(onReviewOpen + c.key())}
 	case a.precisaLiberar(c):

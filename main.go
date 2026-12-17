@@ -376,6 +376,13 @@ func (a *app) onEvent(ctx context.Context, e extension.EventData) {
 				reordenar(a.cartoes, ordem)
 			}
 		}
+	case strings.HasPrefix(h, onHandleBlocked):
+		if c := a.cartao(strings.TrimPrefix(h, onHandleBlocked)); c != nil {
+			a.tratarBloqueio(ctx, c)
+			if c.ExecutorID != "" && !c.Pendente {
+				a.focar(ctx, c)
+			}
+		}
 	case strings.HasPrefix(h, onReviewPR):
 		if c := a.cartao(strings.TrimPrefix(h, onReviewPR)); c != nil {
 			a.tratarRevisao(ctx, c)

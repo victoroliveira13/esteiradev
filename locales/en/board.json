@@ -113,6 +113,10 @@
     "releaseButton": "Release"
   },
   "loading": "Loading the flow",
+  "blocked": {
+    "handle": "Handle block",
+    "request": "Card {id} was blocked at {source} after it was done. Read the card's latest comments at {source}: whoever blocked it explains why there. Move it to DOING, handle what they pointed out and, when done, write {done} to {file} at the root of this worktree and stop: the board takes the card through the next stages."
+  },
   "reviewPR": {
     "button": {
       "one": "Review: {count} request",
