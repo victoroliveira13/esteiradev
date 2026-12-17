@@ -403,6 +403,7 @@ func (a *app) onEvent(ctx context.Context, e extension.EventData) {
 			c.Aguardando, c.Motivo = true, motivo
 			break
 		}
+		a.marcarTirado(c.Projeto + "|" + c.ID)
 		a.remover(ctx, c)
 	case strings.HasPrefix(h, onShelve):
 		if c := a.cartao(strings.TrimPrefix(h, onShelve)); c != nil {
@@ -647,7 +648,8 @@ func (a *app) iniciar(ctx context.Context, id string) {
 }
 
 // destaquesLivres is the highlighted demands to start on their own: none on
-// the board, archived or hidden, in a group the person didn't hide.
+// the board, archived, hidden or once taken off the board, in a group the
+// person didn't hide.
 func (a *app) destaquesLivres() []string {
 	e := a.esteira()
 	if e == nil || !e.IniciarDestaque {
@@ -656,7 +658,7 @@ func (a *app) destaquesLivres() []string {
 	var ids []string
 	for _, it := range herdarGrupo(a.fila) {
 		key := e.Projeto + "|" + it.ID
-		if it.Destaque && a.cartao(key) == nil && !a.arquivado(key) && !a.demandaOculta(e.Projeto, it) && !a.grupoOculto(it.Grupo) {
+		if it.Destaque && !a.ocultos["tirado:"+key] && a.cartao(key) == nil && !a.arquivado(key) && !a.demandaOculta(e.Projeto, it) && !a.grupoOculto(it.Grupo) {
 			ids = append(ids, it.ID)
 		}
 	}
@@ -1083,6 +1085,10 @@ func (a *app) demandaOculta(projeto string, it item) bool {
 
 // chaveGrupo is how a hidden group is kept beside the hidden demands.
 func chaveGrupo(projeto, nome string) string { return "grupo:" + projeto + "|" + nome }
+
+// marcarTirado keeps a demand the person took off the board from starting
+// on its own again; starting it by hand still works.
+func (a *app) marcarTirado(key string) { a.marcarOculto("tirado:"+key, true) }
 
 func (a *app) grupoOculto(nome string) bool {
 	e := a.esteira()

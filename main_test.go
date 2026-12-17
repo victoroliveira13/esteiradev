@@ -651,3 +651,18 @@ func TestCardQueNuncaAbriuSessaoTentaDeNovo(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestBugTiradoDaEsteiraNaoVoltaSozinho(t *testing.T) {
+	a := &app{dataDir: t.TempDir(), cfg: config{Esteiras: []esteira{{Projeto: "p", IniciarDestaque: true}}}}
+	a.carregarOcultos()
+	a.fila = []item{{ID: "B-1", Destaque: true}}
+	a.marcarTirado("p|B-1")
+
+	a.carregarOcultos()
+	if got := a.destaquesLivres(); len(got) != 0 {
+		t.Fatalf("voltou: %v", got)
+	}
+	if a.demandaOculta("p", a.fila[0]) {
+		t.Fatal("tirado não deve sumir da lateral")
+	}
+}
