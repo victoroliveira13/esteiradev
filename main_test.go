@@ -701,3 +701,19 @@ func TestTratarBloqueioLevaOCardAoDevComOPedido(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestCardSendoTratadoNaoPedeAtencao(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	a := &app{dataDir: t.TempDir(), cat: cat, lang: i18n.FromEnv(),
+		cfg: config{Esteiras: []esteira{{Projeto: "p", Origem: "YouTrack", TratarRevisao: "Dev",
+			Etapas: []etapa{{Papel: "Dev", Limite: 1}, {Papel: "QA"}}}}}}
+	ocupado := &cartao{Projeto: "p", ID: "A-9"}
+	revisao := &cartao{Projeto: "p", ID: "A-1", Etapa: 2, threads: []threadPR{{Geral: true, Comentarios: []comentarioPR{{"r", "ajustar"}}}}, pr: &extension.PullRequest{Number: 1}}
+	a.cartoes = []*cartao{ocupado, revisao}
+
+	a.tratarRevisao(context.Background(), revisao)
+
+	if revisao.Etapa != 0 || a.espera(revisao) != nil || a.corDoCard(revisao, false) == corBug {
+		t.Fatalf("card em tratamento ainda pede atenção: %+v", revisao)
+	}
+}

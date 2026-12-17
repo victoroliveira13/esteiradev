@@ -773,7 +773,9 @@ func (a *app) entrar(ctx context.Context, c *cartao, i int) {
 		c.Volta = 0
 	}
 	c.Etapa, c.Entrada, c.Pendente, c.Aguardando, c.Motivo, c.Revisao = i, time.Now(), true, false, "", ""
-	c.Aprovado, c.Liberado, c.parado, c.bloqueado = false, false, false, false
+	// A review or a block the card goes to handle waits on no one any more;
+	// the next refresh brings back what is still open once it is concluded.
+	c.Aprovado, c.Liberado, c.parado, c.bloqueado, c.threads = false, false, false, false, nil
 	if i >= len(e.Etapas) {
 		c.Pendente, c.ExecutorID = false, ""
 		a.estacionar(ctx, *c)
@@ -1426,7 +1428,10 @@ func (a *app) buscarLento(ctx context.Context) {
 			}
 			for i, al := range alvos {
 				if c := a.cartao(al.key); c != nil {
-					c.pr, c.threads = revisoes[i].pr, revisoes[i].threads
+					c.pr = revisoes[i].pr
+					if c.Etapa >= len(esteira.Etapas) {
+						c.threads = revisoes[i].threads
+					}
 				}
 			}
 			if bloqueados != nil {
