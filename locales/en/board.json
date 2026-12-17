@@ -26,6 +26,7 @@
     "remove": "Remove worktree"
   },
   "card": {
+    "blocked": "Blocked at {source}",
     "open": "Open session",
     "archive": "Remove from the flow (deletes the worktree)",
     "done": "Went through every stage",

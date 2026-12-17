@@ -77,6 +77,9 @@ type esteira struct {
 	// Encerrados is a command that gets the board's card ids as arguments and
 	// prints, one per line, those done at the source.
 	Encerrados string `json:"encerrados"`
+	// Bloqueados is a command like Encerrados that prints the ids blocked at
+	// the source, by the QA say: a concluded card blocked waits on the person.
+	Bloqueados string `json:"bloqueados,omitempty"`
 	// Respostas is a command that gets id@ms arguments, each a card archived
 	// on a question published at the source at that time, and prints, one
 	// per line, those someone else commented on since.
@@ -186,6 +189,8 @@ type cartao struct {
 	diff    extension.GitStatusResult
 	pr      *extension.PullRequest
 	threads []threadPR
+	// bloqueado says the source blocked the concluded card.
+	bloqueado bool
 }
 
 func (c *cartao) key() string { return c.Projeto + "|" + c.ID }
@@ -761,7 +766,7 @@ func (a *app) entrar(ctx context.Context, c *cartao, i int) {
 		c.Volta = 0
 	}
 	c.Etapa, c.Entrada, c.Pendente, c.Aguardando, c.Motivo, c.Revisao = i, time.Now(), true, false, "", ""
-	c.Aprovado, c.Liberado, c.parado = false, false, false
+	c.Aprovado, c.Liberado, c.parado, c.bloqueado = false, false, false, false
 	if i >= len(e.Etapas) {
 		c.Pendente, c.ExecutorID = false, ""
 		a.estacionar(ctx, *c)
@@ -1331,6 +1336,12 @@ func (a *app) buscarLento(ctx context.Context) {
 			alvos = append(alvos, alvo{c.key(), c.Path})
 		}
 	}
+	var concluidos []string
+	for _, c := range a.cartoes {
+		if c.Projeto == esteira.Projeto && c.Etapa >= len(esteira.Etapas) {
+			concluidos = append(concluidos, shellQuote(c.ID))
+		}
+	}
 	var perguntas []string
 	for _, c := range a.arquivados {
 		if c.Projeto == esteira.Projeto && !c.Perguntado.IsZero() && !c.Respondido {
@@ -1347,6 +1358,17 @@ func (a *app) buscarLento(ctx context.Context) {
 			respondidos = map[string]bool{}
 			for _, id := range strings.Fields(string(out)) {
 				respondidos[id] = true
+			}
+		}
+		var bloqueados map[string]bool
+		if esteira.Bloqueados != "" && len(concluidos) > 0 {
+			out, err := exec.CommandContext(ctx, "sh", "-c", esteira.Bloqueados+" "+strings.Join(concluidos, " ")).Output()
+			if err != nil {
+				log.Printf("bloqueados: %v", err)
+			}
+			bloqueados = map[string]bool{}
+			for _, id := range strings.Fields(string(out)) {
+				bloqueados[id] = true
 			}
 		}
 		fila, errFila := rodarJSON[item](ctx, esteira.Fonte)
@@ -1398,6 +1420,13 @@ func (a *app) buscarLento(ctx context.Context) {
 			for i, al := range alvos {
 				if c := a.cartao(al.key); c != nil {
 					c.pr, c.threads = revisoes[i].pr, revisoes[i].threads
+				}
+			}
+			if bloqueados != nil {
+				for _, c := range a.cartoes {
+					if c.Projeto == esteira.Projeto && c.Etapa >= len(esteira.Etapas) {
+						c.bloqueado = bloqueados[c.ID]
+					}
 				}
 			}
 			if len(respondidos) > 0 {

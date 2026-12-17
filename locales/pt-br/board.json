@@ -26,6 +26,7 @@
     "remove": "Remover worktree"
   },
   "card": {
+    "blocked": "Bloqueado no {source}",
     "open": "Abrir sessão",
     "archive": "Tirar da esteira (apaga a worktree)",
     "done": "Passou por todas as etapas",

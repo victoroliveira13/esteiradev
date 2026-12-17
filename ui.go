@@ -482,7 +482,7 @@ func (a *app) coluna(e *esteira, i int, nome string) extension.Node {
 	var cards []extension.Node
 	coluna := daColuna(a.cartoes, e.Projeto, i)
 	// A card the reviewer sent back goes to the top: it is waiting on you.
-	sort.SliceStable(coluna, func(x, y int) bool { return len(coluna[x].threads) > 0 && len(coluna[y].threads) == 0 })
+	sort.SliceStable(coluna, func(x, y int) bool { return precisaVoce(coluna[x]) && !precisaVoce(coluna[y]) })
 	for _, c := range coluna {
 		cards = append(cards, a.card(c, i == len(e.Etapas)))
 	}
@@ -575,7 +575,7 @@ func (a *app) card(c *cartao, concluida bool) extension.Node {
 // to handle, amber when it waits on you, blue while it runs, none otherwise.
 func (a *app) corDoCard(c *cartao, concluida bool) string {
 	switch {
-	case len(c.threads) > 0:
+	case precisaVoce(c):
 		return corBug
 	case concluida:
 		return ""
@@ -596,6 +596,8 @@ func (a *app) situacao(c *cartao, concluida bool) (extension.Node, string) {
 	switch {
 	case len(c.threads) > 0:
 		return extension.StatusDot.New(extension.ColorProps{Color: corBug}), a.t("reviewPR.button", i18n.Args{"count": len(c.threads)})
+	case c.bloqueado:
+		return extension.StatusDot.New(extension.ColorProps{Color: corBug}), a.t("card.blocked", i18n.Args{"source": a.origemDe(c)})
 	case concluida:
 		return extension.StatusDot.New(extension.ColorProps{Color: corConcluida}), a.t("card.done")
 	case c.Pendente && c.Aguardando:
@@ -672,6 +674,8 @@ func (a *app) espera(c *cartao) *pedido {
 	switch {
 	case len(c.threads) > 0:
 		return &pedido{corBug, a.t("reviewPR.button", i18n.Args{"count": len(c.threads)}), a.t("reviewPR.handle"), extension.VariantDestructive, extension.Handler(onReviewPR + c.key())}
+	case c.bloqueado:
+		return &pedido{corBug, a.t("card.blocked", i18n.Args{"source": a.origemDe(c)}), a.t("cardView.open"), extension.VariantDestructive, extension.Handler(onCardOpen + c.ID)}
 	case c.Revisao != "":
 		return &pedido{corAguardando, a.t("inbox.review"), a.t("review.open"), extension.VariantDefault, extension.Handler(onReviewOpen + c.key())}
 	case a.precisaLiberar(c):
@@ -712,11 +716,22 @@ func (a *app) esperas() []*cartao {
 		}
 	}
 	for _, c := range daColuna(a.cartoes, e.Projeto, len(e.Etapas)) {
-		if len(c.threads) > 0 {
+		if precisaVoce(c) {
 			fila = append(fila, c)
 		}
 	}
 	return fila
+}
+
+// precisaVoce says a concluded card came back to you: a pull request review
+// to handle, or the source blocked it.
+func precisaVoce(c *cartao) bool { return len(c.threads) > 0 || c.bloqueado }
+
+func (a *app) origemDe(c *cartao) string {
+	if e := a.esteiraDe(c.Projeto); e != nil {
+		return e.Origem
+	}
+	return ""
 }
 
 // faixaEspera lists, above the board, every card that waits on a click of

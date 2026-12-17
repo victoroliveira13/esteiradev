@@ -666,3 +666,22 @@ func TestBugTiradoDaEsteiraNaoVoltaSozinho(t *testing.T) {
 		t.Fatal("tirado não deve sumir da lateral")
 	}
 }
+
+func TestCardConcluidoBloqueadoNaFonteEsperaVoce(t *testing.T) {
+	cat, _ := i18n.OpenDir(".")
+	a := &app{dataDir: t.TempDir(), cat: cat, lang: i18n.FromEnv(), prontos: make(chan func()),
+		cfg: config{Esteiras: []esteira{{Projeto: "p", Fonte: "echo '[]'", Bloqueados: "echo A-2 #", Etapas: []etapa{{Papel: "Dev"}}}}}}
+	feito := &cartao{Projeto: "p", ID: "A-1", Etapa: 1}
+	bloqueado := &cartao{Projeto: "p", ID: "A-2", Etapa: 1}
+	a.cartoes = []*cartao{feito, bloqueado}
+
+	a.buscarLento(context.Background())
+	(<-a.prontos)()
+
+	if es := a.esperas(); len(es) != 1 || es[0] != bloqueado {
+		t.Fatalf("esperas %v", es)
+	}
+	if a.corDoCard(bloqueado, true) != corBug || a.corDoCard(feito, true) == corBug {
+		t.Fatal("só o card bloqueado fica vermelho")
+	}
+}
